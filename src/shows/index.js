@@ -22,6 +22,15 @@ import aries from './aries.js';
 import capricornus from './capricornus.js';
 import coronaborealis from './coronaborealis.js';
 import carina from './carina.js';
+import cetus from './cetus.js';
+import lepus from './lepus.js';
+import magellanic from './magellanic.js';
+import hydra from './hydra.js';
+import libra from './libra.js';
+import coma from './coma.js';
+import delphinus from './delphinus.js';
+import fomalhaut from './fomalhaut.js';
+import scutum from './scutum.js';
 import sun from './sun.js';
 import moon from './moon.js';
 import mercury from './mercury.js';
@@ -34,7 +43,7 @@ import neptune from './neptune.js';
 
 // Grouped for the Shows menu.
 export const GROUPS = [
-  ['Constellations', [bigdipper, ursaminor, draco, cassiopeia, perseus, andromeda, aries, taurus, orion, canismajor, gemini, auriga, cancer, leo, bootes, coronaborealis, hercules, ophiuchus, scorpius, sagittarius, summer, capricornus, crux, carina]],
+  ['Constellations', [bigdipper, ursaminor, draco, cassiopeia, perseus, andromeda, aries, cetus, taurus, orion, lepus, canismajor, gemini, auriga, cancer, leo, hydra, coma, bootes, libra, coronaborealis, hercules, ophiuchus, scorpius, sagittarius, scutum, summer, delphinus, capricornus, fomalhaut, crux, carina, magellanic]],
   ['Sun, Moon & planets', [sun, moon, mercury, venus, mars, jupiter, saturn, uranus, neptune]],
 ];
 export const SHOWS = GROUPS.flatMap(([, list]) => list);

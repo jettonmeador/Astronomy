@@ -183,6 +183,7 @@ export class ShowPlayer {
       dim: (v, sec = 1.2) => { const from = P.host.getDim(); return P.tween(sec, (f) => P.host.setDim(from + (v - from) * f)); },
       ground: (on) => P.host.setGround(on),
       lines: (id, segs, opt = {}) => P.addLayer(id, { type: 'lines', segs, color: opt.color || '#7cffc4', width: opt.width || 3, progress: 0 }, opt.dur ?? 2, 'progress'),
+      blob: (id, items, opt = {}) => P.addLayer(id, { type: 'blob', items, color: opt.color || 'rgba(220,215,255,0.55)', alpha: 0 }, opt.dur ?? 1.5, 'alpha'),
       halo: (id, pts, opt = {}) => P.addLayer(id, { type: 'halo', pts, color: opt.color || '#ffd166', r: opt.r || 16, pulse: opt.pulse !== false, alpha: 0 }, opt.dur ?? 0.6, 'alpha'),
       labels: (id, items, opt = {}) => P.addLayer(id, { type: 'labels', items, color: opt.color || '#ffffff', size: opt.size || 15, alpha: 0, stagger: opt.stagger || 0 }, opt.dur ?? (0.6 + (opt.stagger || 0) * items.length), 'alpha'),
       arrow: (id, pts, opt = {}) => P.addLayer(id, { type: 'arrow', pts, color: opt.color || '#ffd166', width: opt.width || 4, progress: 0, curve: opt.curve || 0 }, opt.dur ?? 2.5, 'progress'),
@@ -386,6 +387,7 @@ export class ShowPlayer {
       if (l.type === 'lines') this.drawLines(ctx, l);
       else if (l.type === 'arrow') this.drawArrow(ctx, l);
       else if (l.type === 'halo') this.drawHalo(ctx, l);
+      else if (l.type === 'blob') this.drawBlob(ctx, l);
       else if (l.type === 'labels') this.drawLabels(ctx, l);
       else if (l.type === 'text') this.drawText(ctx, l);
       else if (l.type === 'ping') { this.drawPing(ctx, l); if (this.clock - l.t > 1.2) this.layers.delete(id); }
@@ -427,6 +429,17 @@ export class ShowPlayer {
     ctx.stroke(); ctx.setLineDash([]);
     const p1 = path[m], p0 = path[Math.max(0, m - 2)];
     if (p1 && p0) { const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x); ctx.fillStyle = l.color; ctx.translate(p1.x, p1.y); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); }
+  }
+  // Soft glowing patch (for things the star renderer doesn't draw, like the Magellanic Clouds). Size in degrees.
+  drawBlob(ctx, l) {
+    ctx.globalAlpha = l.alpha; ctx.globalCompositeOperation = 'lighter';
+    const pxPerDeg = innerHeight / this.view.fov;
+    for (const b of l.items) {
+      const p = this.project(this.enuOf(b.at)); if (!p) continue; const r = b.deg * pxPerDeg;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(b.rot || 0); ctx.scale(1, b.squash || 1);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, l.color); g.addColorStop(0.45, l.color.replace(/[\d.]+\)$/, '0.35)')); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore();
+    }
   }
   drawHalo(ctx, l) {
     const pulse = l.pulse ? 1 + Math.sin((l.phase || 0) * 3) * 0.12 : 1;
