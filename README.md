@@ -4,7 +4,7 @@ Point your phone at the sky and see what's there, day or night: planets, the Sun
 constellations, galaxies and nebulae, and live satellites like the ISS, drawn as a 3D augmented-reality overlay on
 your camera view.
 
-**Open it on your phone:** https://jettonmeador.github.io/astronomy/
+**Open it on your phone:** https://jettonmeador.github.io/Astronomy/
 (then use Share → *Add to Home Screen* to install it like an app).
 
 ## What it does
