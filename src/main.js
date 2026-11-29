@@ -315,7 +315,11 @@ function countUp(root) {
   });
 }
 
-function openSheet() { closeInfo(); $('#peek')?.classList.add('hidden'); $('#sheet').classList.remove('hidden'); $('#backdrop').classList.remove('hidden'); $('#sheet .sheet-body').scrollTop = 0; }
+function openSheet() {
+  closeInfo(); $('#peek')?.classList.add('hidden'); $('#sheet').classList.remove('hidden'); $('#backdrop').classList.remove('hidden');
+  const b = $('#sheet .sheet-body'); b.scrollTop = 0;
+  if (!b.querySelector(':scope > .sheet-done')) { b.insertAdjacentHTML('beforeend', '<button class="btn sheet-done">✕ Close</button>'); b.querySelector(':scope > .sheet-done').onclick = closeSheet; }
+}
 function closeSheet() { $('#sheet').classList.add('hidden'); $('#backdrop').classList.add('hidden'); }
 
 function setTarget(o) {
@@ -613,7 +617,8 @@ function celebrate(b) {
     const x = badgeQueue[0]; if (!x) return;
     const el = $('#badgePop'); el.querySelector('.bp-k').textContent = x.kicker || 'Badge earned!'; el.querySelector('.bp-i').textContent = x.icon; el.querySelector('.bp-n').textContent = x.name; el.querySelector('.bp-d').textContent = x.desc;
     el.classList.remove('hidden'); chime(); navigator.vibrate?.([30, 40, 30, 40, 80]);
-    setTimeout(() => { el.classList.add('hidden'); badgeQueue.shift(); setTimeout(next, 400); }, 3800);
+    let done = false; const close = () => { if (done) return; done = true; el.classList.add('hidden'); badgeQueue.shift(); setTimeout(next, 400); };
+    el.onclick = close; setTimeout(close, 4500);
   };
   // don't interrupt a show's quiz: wait until it's over
   const go = () => (state.showing ? setTimeout(go, 1500) : next()); setTimeout(go, 600);
@@ -633,7 +638,8 @@ function showPeek() {
   let tn; try { tn = guide.tonightData(); } catch (e) { console.warn(e); return; }
   const top = tn.items.slice(0, 3).map((i) => i.kind === 'sat' ? `${i.title.replace(' flyover', '')} ${i.when}` : i.title.replace(/ (Moon|meteor shower)$/, (m) => m === ' Moon' ? ' Moon' : '')).join(' · ');
   if (!top) return;
-  const el = $('#peek'); el.innerHTML = `<span class="pk-ic">${tn.items[0].icon}</span><span class="grow"><b>Tonight</b> ${esc(top)}</span><span class="pk-go">›</span>`;
+  const el = $('#peek'); el.innerHTML = `<span class="pk-ic">${tn.items[0].icon}</span><span class="grow"><b>Tonight</b> ${esc(top)}</span><span class="pk-go">›</span><span class="pk-x" role="button" aria-label="Dismiss">✕</span>`;
+  el.querySelector('.pk-x').onclick = (e) => { e.stopPropagation(); el.classList.add('hidden'); };
   el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 9000);
 }
 function headsUp(p) {
@@ -662,7 +668,6 @@ function bindUI() {
   $('#guideBtn').onclick = () => guide.open();
   $('#peek').onclick = () => { $('#peek').classList.add('hidden'); guide.open('tonight'); };
   $('#huClose').onclick = () => $('#headsup').classList.add('hidden');
-  $('#badgePop').onclick = () => $('#badgePop').classList.add('hidden');
   $('#settingsBtn').onclick = openSettings;
   $('#showsBtn').onclick = openShows;
   $('#clockBtn').onclick = openTime;
