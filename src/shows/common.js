@@ -1,7 +1,9 @@
 // Helpers shared by show scripts.
-import { compassWord, fmtNum } from '../util.js';
+import { compassWord, fmtNum, D2R } from '../util.js';
 import { conName } from '../info.js';
 
+// Unit vector (J2000) for a fixed RA/Dec in degrees, for targets not in the catalogs.
+export const radec = (ra, dec) => { const r = ra * D2R, d = dec * D2R; return [Math.cos(d) * Math.cos(r), Math.cos(d) * Math.sin(r), Math.sin(d)]; };
 export const pairs = (pts) => { const out = []; for (let i = 0; i < pts.length; i += 2) out.push([pts[i], pts[i + 1]]); return out; };
 export const conSegs = (S, abbr) => pairs(S.con(abbr).linePts);
 export const starB = (S, bayer) => { const o = S.sky.stars.find((s) => s.bayer === bayer); if (!o) throw new Error('No star ' + bayer); return o; };
