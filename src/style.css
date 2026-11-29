@@ -423,3 +423,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-done { display: block; width: 100%; margin: 18px 0 4px; }
 #clockBtn { flex: 0 0 auto; }
 #heading { flex: 0 100 auto; }
+/* Safari's toolbars cover part of 100vh: size the sheet to the visible area so its X stays on screen */
+.sheet { max-height: calc(100% - var(--safe-t) - 64px); max-height: min(78dvh, calc(100% - var(--safe-t) - 64px)); }
