@@ -201,6 +201,8 @@ export class ShowPlayer {
       prompt: (html, btn) => P.promptButton(html, btn),
       stage: (name, opts) => P.openStage(name, opts),
       sting: () => P.music.sting(),
+      starB: (b) => { const o = sky.stars.find((s) => s.bayer === b); if (!o) throw new Error('No star ' + b); return o; },
+      dso: (id) => sky.byId.get(id),
     };
   }
 

@@ -26,17 +26,13 @@ jobs:
       - run: npm ci
       - name: Accuracy tests
         run: npm test
-      - name: Fetch satellite snapshot and planet textures (best effort)
+      - name: Fetch satellite snapshot (best effort)
         run: |
-          mkdir -p public/data/tle public/textures
+          mkdir -p public/data/tle
           for g in stations visual last-30-days; do
             curl -fsSL --retry 3 -A "SkyLens-AR-build" "https://celestrak.org/NORAD/elements/gp.php?GROUP=$g&FORMAT=tle" -o "public/data/tle/$g.txt" || rm -f "public/data/tle/$g.txt"
           done
-          for p in jupiter saturn mars mercury neptune uranus venus_atmosphere; do
-            out="${p%_atmosphere}"
-            curl -fsSL --retry 2 -A "Mozilla/5.0" "https://www.solarsystemscope.com/textures/download/2k_$p.jpg" -o "public/textures/$out.jpg" || rm -f "public/textures/$out.jpg"
-          done
-          ls -la public/data/tle public/textures
+          ls -la public/data/tle
       - name: Restore recorded narration
         uses: actions/cache@v4
         with:

@@ -132,7 +132,7 @@ export default {
         await S.fly({ to: D.list, fov: 55, sec: 2 });
         await S.say('From Earth, the Dipper looks flat, like dots painted on a dome. But these stars are at very different distances. Let’s fly out and see it in three dimensions.');
         S.dim(1, 1.5);
-        const st = await S.stage('space', { stars: D.list, segs: D.segs, highlight: ['Merak', 'Phecda', 'Megrez', 'Alioth', 'Mizar'].map((n) => D.s[n]) });
+        const st = await S.stage('space', { stars: D.list, segs: D.segs, highlight: ['Merak', 'Phecda', 'Megrez', 'Alioth', 'Mizar'].map((n) => D.s[n]), familyLabel: 'Family: all about 80 light-years' });
         S.remove('dip');
         await Promise.all([st.showLabels(true), st.showSight(true)]);
         await st.orbit(80, 9, { dist: 1.7, fov: 50 });

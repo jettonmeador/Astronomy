@@ -8,8 +8,8 @@ import { infoData, eventHTML, icon, setConstellationNames, conName } from './inf
 import { Hero } from './hero.js';
 import { takePhoto } from './photo.js';
 import { ShowPlayer } from './shows/player.js';
-import { SpaceStage, SaturnStage } from './shows/stage.js';
-import { SHOWS, showFor } from './shows/index.js';
+import { SpaceStage, SaturnStage, PlanetStage } from './shows/stage.js';
+import { SHOWS, GROUPS, showFor } from './shows/index.js';
 import { D2R, R2D, clamp, norm180, norm360, compassPoint, compassWord, fmtNum, fmtTime, esc, store, angleBetween, altAzToENU } from './util.js';
 
 const $ = (s) => document.querySelector(s);
@@ -476,7 +476,7 @@ function getPlayer() {
     setGround: (on) => { scene.groundOverride = on; },
     currentFov: () => cameraFov(), forceUpdate,
     guideTo: (o) => { setTarget(o); state.selected = o; },
-    stages: { space: (p, o) => new SpaceStage(p, o), saturn: (p, o) => new SaturnStage(p, o) },
+    stages: { space: (p, o) => new SpaceStage(p, o), saturn: (p, o) => new SaturnStage(p, o), planet: (p, o) => new PlanetStage(p, o) },
   });
   return player;
 }
@@ -484,7 +484,7 @@ function playShow(show, chapter = 0) { getPlayer().play(show, chapter); }
 function openShows() {
   const body = $('#sheet .sheet-body');
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎬</div><div><h2>Observatory</h2><div class="sub">Narrated, interactive shows on your own sky</div></div></div>
-    <div class="show-list">${SHOWS.map((s) => `<button class="show-card" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${s.chapters.length} chapters · about ${s.minutes} min · quiz</div></span><span class="sc-play">▶</span></button>`).join('')}</div>
+    ${GROUPS.map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => `<button class="show-card" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${s.chapters.length} chapters · about ${s.minutes} min · quiz</div></span><span class="sc-play">▶</span></button>`).join('')}</div>`).join('')}
     <p class="soon">More constellations and planets coming soon. Turn your sound on 🔊</p></div>`;
   openSheet();
   body.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => playShow(SHOWS.find((s) => s.id === b.dataset.show)));

@@ -84,6 +84,15 @@ export class Overlay {
       }
     }
 
+    // During shows, still name the Moon and planets so bright unlabeled dots don't puzzle anyone.
+    if (mode === 'show') {
+      c.font = '600 13px system-ui, sans-serif'; c.textAlign = 'left';
+      for (const name of ['Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']) {
+        const o = this.sky.byId.get(name); const p = this.project(camera, o.dir); if (!p.on) continue;
+        c.globalAlpha = 0.75; this.text(name, p.x + 16, p.y, BODY_COLOR[name] || '#fff'); c.globalAlpha = 1;
+      }
+    }
+
     // Selected object ring
     if (state.selected) this.drawSelected(camera, state.selected);
     if (state.target) this.drawGuide(camera, state.target, state);
