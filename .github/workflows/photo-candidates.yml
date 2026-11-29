@@ -1,5 +1,7 @@
 name: Photo candidates (manual)
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   candidates:
     runs-on: ubuntu-latest
@@ -9,7 +11,10 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/photo-candidates.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: candidates
-          path: candidates
+      - name: Push candidates to a review branch
+        run: |
+          cd candidates
+          git init -q -b photo-candidates
+          git add -A
+          git -c user.name="photo-bot" -c user.email="noreply@github.com" commit -qm "Photo candidates"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" photo-candidates
