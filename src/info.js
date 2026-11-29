@@ -117,7 +117,7 @@ export function icon(o) {
 }
 
 // Event page markup
-export function eventHTML(d, note) {
+export function eventHTML(d, note, photo) {
   const tiles = d.tiles.map((t, i) => `<div class="tile${t.wide ? ' wide' : ''}" style="--i:${i}"><div class="t-ic">${t.icon}</div><div class="t-lb">${esc(t.label)}</div><div class="t-v" data-count>${t.value}</div>${t.note ? `<div class="t-n">${esc(t.note)}</div>` : ''}${t.meter != null ? `<div class="meter"><i style="--m:${(t.meter * 100).toFixed(0)}%"></i></div>` : ''}</div>`).join('');
   const events = d.events.map((e) => `<div class="ev"><span>${e.icon}</span><span class="ev-l">${esc(e.label)}</span><b>${esc(e.value)}</b></div>`).join('');
   const facts = d.facts.map((f, i) => `<div class="fact" style="--i:${i}"><div class="f-n">${i + 1}/${d.facts.length}</div><p>${esc(f)}</p></div>`).join('');
@@ -136,6 +136,7 @@ export function eventHTML(d, note) {
     ${note ? `<p class="ev-note">${note}</p>` : ''}
     ${d.warn ? `<div class="warn">⚠️ ${esc(d.warn)}</div>` : ''}
     <div class="where-card"><div class="mini-compass"><i style="--az:${d.az}deg"></i><b style="--alt:${Math.max(-90, Math.min(90, d.alt))}"></b></div><div><div class="t-lb">Where to look</div><div class="where-txt">${esc(d.where)}</div><div class="t-n">${fmtNum(d.az, 0)}° ${compassPoint(d.az)} · altitude ${fmtNum(d.alt, 0)}°</div></div></div>
+    ${photo ? `<figure class="ev-photo"><img src="photos/${esc(photo.file)}" alt="${esc(photo.title || d.title)}" loading="lazy" onerror="this.parentNode.remove()"><figcaption>📷 ${esc(photo.title || '')}<span>Credit: ${esc(photo.credit || 'NASA')}</span></figcaption></figure>` : ''}
     <div class="tiles">${tiles}</div>
     ${light}
     ${events ? `<div class="sect">Timeline</div><div class="events">${events}</div>` : ''}

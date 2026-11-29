@@ -46,11 +46,15 @@ import jupiter from './jupiter.js';
 import saturn from './saturn.js';
 import uranus from './uranus.js';
 import neptune from './neptune.js';
+import kidsmoon from './kidsmoon.js';
+import kidsbear from './kidsbear.js';
+import kidsplanets from './kidsplanets.js';
 
 // Grouped for the Shows menu.
 export const GROUPS = [
   ['Sun, Moon & planets', [sun, moon, mercury, venus, mars, jupiter, saturn, uranus, neptune]],
   ['Constellations', [bigdipper, ursaminor, draco, cassiopeia, perseus, andromeda, triangulum, aries, cetus, taurus, orion, lepus, canismajor, procyon, gemini, auriga, lynx, cancer, leo, hydra, coma, bootes, libra, coronaborealis, hercules, ophiuchus, scorpius, sagittarius, scutum, summer, delphinus, capricornus, fomalhaut, lacaille, crux, carina, ara, magellanic, octans]],
+  ['Kids’ corner', [kidsmoon, kidsbear, kidsplanets]],
 ];
 export const SHOWS = GROUPS.flatMap(([, list]) => list);
 // Show related to an object (by id, star proper name, or constellation id).

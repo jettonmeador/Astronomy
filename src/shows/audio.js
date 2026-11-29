@@ -104,8 +104,9 @@ const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAA
 // Soft evolving pad: detuned oscillators -> lowpass -> synthetic reverb, slow chord changes.
 export class Music {
   constructor() { this.ctx = null; this.on = false; this.muted = false; }
+  get level() { const v = Number(localStorage.getItem('sky.musicVol') ?? 1); return 0.16 * (isFinite(v) ? v : 1); }
   start(mood = 'wonder') {
-    if (this.on) return;
+    if (this.on || this.level <= 0) return;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx || (this.ctx = new AC());
     ctx.resume?.();
@@ -130,7 +131,7 @@ export class Music {
       ? [[38, 45, 50, 57], [36, 43, 48, 55], [41, 48, 53, 60], [33, 40, 45, 52]]
       : [[45, 52, 57, 64], [41, 48, 53, 60], [43, 50, 55, 62], [40, 47, 52, 59]];
     this.ci = 0; this.on = true;
-    this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 0.16, ctx.currentTime + 3);
+    this.master.gain.linearRampToValueAtTime(this.muted ? 0 : this.level, ctx.currentTime + 3);
     this.nextChord(); this.timer = setInterval(() => this.nextChord(), 9000);
     this.shimmer = setInterval(() => this.ping(), 4300);
   }
@@ -150,14 +151,14 @@ export class Music {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.025, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5);
     o.connect(g).connect(this.filter); o.start(t); o.stop(t + 3.6);
   }
-  duck(on) { if (!this.on) return; this.master.gain.setTargetAtTime(this.muted ? 0 : on ? 0.09 : 0.16, this.ctx.currentTime, 0.4); }
+  duck(on) { if (!this.on) return; this.master.gain.setTargetAtTime(this.muted ? 0 : on ? this.level * 0.56 : this.level, this.ctx.currentTime, 0.4); }
   sting() { // little chime for correct answers / reveals
     if (!this.ctx || this.muted) return; const ctx = this.ctx, t = ctx.currentTime;
     [76, 81, 88].forEach((n, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
       g.gain.setValueAtTime(0, t + i * 0.09); g.gain.linearRampToValueAtTime(0.08, t + i * 0.09 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 1.6);
       o.connect(g).connect(ctx.destination); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 1.7); });
   }
-  setMuted(m) { this.muted = m; if (this.on) this.master.gain.setTargetAtTime(m ? 0 : 0.16, this.ctx.currentTime, 0.3); }
+  setMuted(m) { this.muted = m; if (this.on) this.master.gain.setTargetAtTime(m ? 0 : this.level, this.ctx.currentTime, 0.3); }
   stop() {
     if (!this.on) return; this.on = false; clearInterval(this.timer); clearInterval(this.shimmer);
     const ctx = this.ctx, m = this.master; m.gain.setTargetAtTime(0, ctx.currentTime, 0.5);

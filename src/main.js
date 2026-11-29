@@ -4,6 +4,7 @@ import { Satellites, inShadow } from './sats.js';
 import { SkyGuide } from './guide.js';
 import { Progress } from './progress.js';
 import { setShadowFn } from './skyplan.js';
+import { downloadAll, offlineReady } from './offline.js';
 import { Attitude } from './sensors.js';
 import { SkyScene } from './scene3d.js';
 import { Overlay } from './overlay.js';
@@ -31,11 +32,13 @@ const state = {
   selected: null, target: null, found: false, calibrating: null,
   camOn: false, started: false,
   loc: store.get('loc', null),
+  kids: store.get('kids', false), safari: null,
 };
 
-let sky, sats, scene, overlay, attitude, guide;
+let sky, sats, scene, overlay, attitude, guide, photos = {};
+fetch('photos/photos.json').then((r) => (r.ok ? r.json() : {})).then((j) => { photos = j || {}; }).catch(() => {});
 setShadowFn(inShadow);
-const progress = new Progress({ totalShows: SHOWS.length, onBadge: (b) => celebrate(b) });
+const progress = new Progress({ showIds: SHOWS.filter((x) => !x.kids).map((x) => x.id), onBadge: (b) => celebrate(b) });
 const W = () => window.innerWidth, H = () => window.innerHeight;
 
 // ---------------------------------------------------------------- boot
@@ -60,10 +63,11 @@ async function boot() {
   updateDeclination();
   setMode(state.mode);
   if (state.night) app.classList.add('night');
+  if (state.kids) app.classList.add('kids');
   msg.textContent = '';
   sats.load().then(() => { lastSat = 0; }).catch(() => {});
   guide = new SkyGuide({ get sky() { return sky; }, get sats() { return sats; }, shows: SHOWS, state, progress, now, openSheet, closeSheet, toast, setTarget, openShows,
-    playShow: (id) => playShow(SHOWS.find((s) => s.id === id)), timeTravel, findNamed, headsUp });
+    playShow: (id) => playShow(SHOWS.find((s) => s.id === id)), timeTravel, findNamed, headsUp, startSafari });
   bindUI();
   requestAnimationFrame(loop);
   setInterval(() => { if (state.started && !state.showing) guide.tickHeadsUp(); }, 30e3);
@@ -218,7 +222,7 @@ function updateGuide(v) {
   let hint;
   if (sep < Math.max(3, scene.camera.fov * 0.08)) {
     hint = o.alt < 0 ? `It's right there, ${fmtNum(-o.alt, 0)}° below the horizon (behind the ground).` : 'Right in the middle of your view!';
-    if (!state.found) { state.found = true; navigator.vibrate?.([60, 40, 90]); if (realSky() && o.alt > 0) spotted(o); $('#guide').classList.add('found'); $('#guideIcon').textContent = '🎉'; }
+    if (!state.found) { state.found = true; navigator.vibrate?.([60, 40, 90]); if (realSky() && o.alt > 0) spotted(o); if (state.safari?.has(o.id)) safariFound(o); $('#guide').classList.add('found'); $('#guideIcon').textContent = '🎉'; }
   } else {
     if (state.found && sep > 8) { state.found = false; $('#guide').classList.remove('found'); $('#guideIcon').textContent = '🧭'; }
     const parts = [];
@@ -274,7 +278,7 @@ function showInfo(o, note) {
   const d = infoData(o, sky, sats);
   const ev = $('#event'), sc = ev.querySelector('.ev-scroll');
   ev.style.setProperty('--ev-acc', d.accent);
-  sc.innerHTML = eventHTML(d, note);
+  sc.innerHTML = eventHTML(d, note, photos[o.mid || o.id]);
   sc.scrollTop = 0;
   // Keep the action buttons pinned to the bottom of the screen (outside the scrolling area).
   ev.querySelector(':scope > .ev-actions')?.remove();
@@ -421,6 +425,7 @@ function openSettings() {
   const body = $('#sheet .sheet-body');
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">⚙️</div><div><h2>Settings</h2><div class="sub">SkyLens AR</div></div></div>
     <h3>Show</h3>${tog('constellations', 'Constellation lines')}${tog('constNames', 'Constellation names')}${tog('starNames', 'Star names')}${tog('sats', 'Satellites')}${tog('dso', 'Galaxies & nebulae (3D)')}${tog('ecliptic', 'Ecliptic, the planets’ path (3D)')}${tog('grid', 'Altitude/azimuth grid')}
+    <label class="toggle"><span>🧒 Kids mode<br><small class="muted">Kids’ shows first, Star Safari stickers, bigger buttons</small></span><input type="checkbox" id="kidsT" ${state.kids ? 'checked' : ''}></label>
     <label class="toggle"><span>Red night-vision mode</span><input type="checkbox" id="nightT" ${state.night ? 'checked' : ''}></label>
     <h3>Your sky</h3>
     <div class="toggle"><span>Sky darkness</span><select id="dark"><option value="city">City</option><option value="suburban">Suburbs</option><option value="dark">Dark countryside</option></select></div>
@@ -431,16 +436,34 @@ function openSettings() {
     ${state.loc ? '' : '<p>⚠️ Location not set, using a rough guess from your time zone.</p>'}
     <h3>Camera field of view</h3>
     <input type="range" id="fov" min="40" max="110" step="1" value="${state.fovLong}"><p>Now ${state.fovLong}° (long side). If labels drift apart from real stars toward the screen edges, adjust this until they match. Most main phone cameras are 65–75°.</p>
+    <h3>Sound</h3>
+    <div class="toggle"><span>🎵 Show music</span><select id="musicVol"><option value="0">Off</option><option value="0.5">Soft</option><option value="1">Normal</option><option value="1.6">Loud</option></select></div>
+    <h3>Offline</h3>
+    <p id="offTxt">${offlineReady() ? `✅ Ready offline: every show, narration and star map is saved on this device (${new Date(offlineReady().at).toLocaleDateString()}).` : 'Save everything (about 10 MB) so shows and narration work in a dark field with no signal.'}</p>
+    <button class="btn" id="offBtn">${offlineReady() ? '🔄 Update offline copy' : '📥 Download for offline'}</button><div class="offbar hidden"><i></i></div>
     <h3>Help</h3><button class="btn" id="tourAgain">✨ Take the tour again</button>
     <h3>About</h3>
     <p>Planet, Sun and Moon positions: astronomy-engine (accurate to about 1 arcminute). Stars: HYG Database v4.1 (CC BY-SA 4.0), corrected for proper motion, precession, nutation and refraction. Satellites: CelesTrak orbital elements with SGP4. Magnetic declination: NOAA World Magnetic Model 2025. Constellation lines: d3-celestial. Planet textures (when available): Solar System Scope (CC BY 4.0). Moon texture via three.js examples.</p></div>`;
   openSheet();
   body.querySelector('#dark').value = state.darkness;
   body.querySelectorAll('[data-l]').forEach((c) => c.onchange = () => { L[c.dataset.l] = c.checked; store.set('layers', L); overlay.labels = { stars: L.starNames, constellations: L.constNames }; });
+  body.querySelector('#kidsT').onchange = (e) => { state.kids = e.target.checked; store.set('kids', state.kids); app.classList.toggle('kids', state.kids); toast(state.kids ? '🧒 Kids mode on: try the Star Safari in 🌙 Tonight!' : 'Kids mode off', 2500); };
   body.querySelector('#nightT').onchange = (e) => { state.night = e.target.checked; store.set('night', state.night); app.classList.toggle('night', state.night); };
   body.querySelector('#dark').onchange = (e) => { state.darkness = sky.darkness = e.target.value; store.set('darkness', state.darkness); };
   body.querySelector('#fov').oninput = (e) => { state.fovLong = +e.target.value; store.set('fovLong', state.fovLong); e.target.nextElementSibling.firstChild.textContent = `Now ${state.fovLong}° (long side). `; };
   body.querySelector('#setLoc').onclick = () => { const lat = parseFloat(body.querySelector('#lat').value), lon = parseFloat(body.querySelector('#lon').value); if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { state.loc = { lat, lon, elev: 0 }; store.set('loc', state.loc); sky.setObserver(lat, lon, 0); updateDeclination(); forceUpdate(); toast('Location saved'); } };
+  body.querySelector('#musicVol').value = String(store.get('musicVol', 1));
+  body.querySelector('#musicVol').onchange = (e) => store.set('musicVol', +e.target.value);
+  body.querySelector('#offBtn').onclick = async (e) => {
+    const btn = e.currentTarget, bar = body.querySelector('.offbar'), txt = body.querySelector('#offTxt');
+    btn.disabled = true; bar.classList.remove('hidden');
+    try {
+      const r = await downloadAll((d, t) => { bar.firstElementChild.style.width = (d / t * 100).toFixed(1) + '%'; txt.textContent = `Downloading… ${d} of ${t} files`; });
+      txt.textContent = r.failed ? `Saved ${r.files} files, ${r.failed} failed. Check your connection and try again.` : `✅ Ready offline: ${r.files} files saved. Shows and narration now work with no signal.`;
+      btn.textContent = r.failed ? '📥 Try again' : '🔄 Update offline copy';
+    } catch (err) { txt.textContent = 'Could not save for offline: ' + err.message; }
+    btn.disabled = false;
+  };
   body.querySelector('#tourAgain').onclick = () => { closeSheet(); setTimeout(() => tour.start(), 300); };
   body.querySelector('#gps').onclick = () => { requestLocation(); toast('Asking for GPS…'); };
 }
@@ -505,8 +528,8 @@ function openShows() {
   const body = $('#sheet .sheet-body');
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎬</div><div><h2>Observatory</h2><div class="sub">Narrated, interactive shows on your own sky</div></div></div>
     ${progress.has('first-night') ? '' : `<h3>🌟 Your first night out</h3>${guide.pathHTML(progress.pathSteps())}`}
-    <div class="sh-prog">🎬 ${progress.showsDone()} of ${SHOWS.length} shows finished · <button class="linkbtn" id="seeProg">My badges</button></div>
-    ${GROUPS.map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
+    <div class="sh-prog">🎬 ${progress.showsDone()} of ${progress.totalShows} shows finished · <button class="linkbtn" id="seeProg">My badges</button></div>
+    ${(state.kids ? [...GROUPS].sort((a, b) => (b[0].startsWith('Kids') ? 1 : 0) - (a[0].startsWith('Kids') ? 1 : 0)) : GROUPS).map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
     <p class="soon">Turn your sound on 🔊</p></div>`;
   openSheet();
   guide.bindPath(body);
@@ -575,12 +598,20 @@ function spotted(o) {
   if (r?.newCon && !$('#badgePop').classList.contains('hidden')) return;
   if (r?.newCon) toast(`✨ New constellation spotted: ${conName(con)} (${progress.consCount()} of 88)`, 3000);
 }
+// Kids' Star Safari: a scavenger hunt through tonight's sky; each find earns a sticker.
+const KID_FACTS = { Moon: 'Twelve astronauts have walked on the Moon!', Venus: 'Venus is the hottest planet, even hotter than Mercury.', Mars: 'Mars is red because its dirt is rusty.', Jupiter: 'Jupiter is so big that 1,300 Earths could fit inside.', Saturn: 'Saturn would float in a giant bathtub!', Mercury: 'Mercury zooms around the Sun in just 88 days.' };
+function startSafari(items) { state.safari = new Set(items.map((i) => i.id)); }
+function safariFound(o) {
+  if (!progress.sticker(o.id)) return;
+  const name = o.kind === 'star' && o.proper ? o.proper : o.name;
+  celebrate({ icon: { moon: '🌙', planet: '🪐', const: '⭐', dso: '🌌', star: '🌟', sat: '🛰️' }[o.kind] || '⭐', name: `${name} sticker!`, desc: KID_FACTS[o.id] || `You found ${name}. Great spotting!`, kicker: 'Star Safari' });
+}
 let badgeQueue = [];
 function celebrate(b) {
   badgeQueue.push(b); if (badgeQueue.length > 1) return;
   const next = () => {
     const x = badgeQueue[0]; if (!x) return;
-    const el = $('#badgePop'); el.querySelector('.bp-i').textContent = x.icon; el.querySelector('.bp-n').textContent = x.name; el.querySelector('.bp-d').textContent = x.desc;
+    const el = $('#badgePop'); el.querySelector('.bp-k').textContent = x.kicker || 'Badge earned!'; el.querySelector('.bp-i').textContent = x.icon; el.querySelector('.bp-n').textContent = x.name; el.querySelector('.bp-d').textContent = x.desc;
     el.classList.remove('hidden'); chime(); navigator.vibrate?.([30, 40, 30, 40, 80]);
     setTimeout(() => { el.classList.add('hidden'); badgeQueue.shift(); setTimeout(next, 400); }, 3800);
   };

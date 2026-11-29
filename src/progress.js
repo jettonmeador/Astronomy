@@ -2,7 +2,7 @@
 import { store } from './util.js';
 
 const KEY = 'progress';
-const blank = () => ({ shows: {}, spotted: {}, cons: {}, badges: {}, nights: [], flags: {} });
+const blank = () => ({ shows: {}, spotted: {}, cons: {}, badges: {}, nights: [], flags: {}, stickers: {} });
 export const BADGES = [
   { id: 'first-show', icon: '🎬', name: 'First Light', desc: 'Watch your first Observatory show' },
   { id: 'quiz-whiz', icon: '🧠', name: 'Quiz Whiz', desc: 'Get a perfect score on a show quiz' },
@@ -28,12 +28,14 @@ export const BADGES = [
 const NAKED = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
 
 export class Progress {
-  constructor({ totalShows = 0, onBadge } = {}) {
+  constructor({ showIds = [], onBadge } = {}) {
     this.p = Object.assign(blank(), store.get(KEY, {}));
-    this.totalShows = totalShows; this.onBadge = onBadge;
+    this.showIds = new Set(showIds); this.totalShows = showIds.length; this.onBadge = onBadge;
   }
   save() { store.set(KEY, this.p); }
-  showsDone() { return Object.values(this.p.shows).filter((s) => s.done).length; }
+  showsDone() { return Object.entries(this.p.shows).filter(([id, s]) => s.done && this.showIds.has(id)).length; }
+  sticker(id) { this.p.stickers ||= {}; const first = !this.p.stickers[id]; this.p.stickers[id] ||= Date.now(); this.save(); return first; }
+  stickers() { return Object.keys(this.p.stickers || {}); }
   consCount() { return Object.keys(this.p.cons).length; }
   planetsSpotted() { return NAKED.filter((n) => this.p.spotted[n]); }
   has(id) { return !!this.p.badges[id]; }

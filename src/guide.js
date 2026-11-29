@@ -39,13 +39,18 @@ export class SkyGuide {
   render_tonight(el) {
     const tn = this.tonightData(), w = tn.win;
     const sunLine = w.darkNow ? `It’s dark now. Dawn twilight starts at ${fmtTime(w.end)}.` : `Sunset ${w.sunset ? fmtTime(w.sunset) : '—'} · dark by ${fmtTime(w.start)} · dawn ${fmtTime(w.end)}`;
-    el.innerHTML = `<div class="tn-head"><div class="tn-moon">${moonIcon(tn.moon.phase)}</div><div><b>${esc(sunLine)}</b><div class="muted">${esc(tn.conditions)}</div></div></div>
+    const safari = this.ctx.state.kids ? tn.items.filter((i) => ['moon', 'planet', 'const'].includes(i.kind)).slice(0, 5) : [];
+    const stickers = new Set(this.ctx.progress.stickers());
+    el.innerHTML = (safari.length ? `<div class="safari"><div class="sf-h">🦁 Star Safari</div><p>Can you find all of these tonight? Tap one, follow the arrow, and earn a sticker!</p>
+      <div class="sf-list">${safari.map((it, i) => `<button class="sf-it ${stickers.has(it.id) ? 'got' : ''}" data-sf="${i}"><span>${stickers.has(it.id) ? '✅' : it.icon}</span>${esc(it.title.replace(/ Moon$/, ' Moon'))}</button>`).join('')}</div>
+      <div class="sf-book">My sticker book: ${stickers.size ? [...stickers].map((id) => `<span title="${esc(id)}">${this.ctx.sky.byId.get(id)?.kind === 'const' ? '⭐' : this.ctx.sky.byId.get(id)?.kind === 'moon' ? '🌙' : '🪐'}</span>`).join('') : '<i>empty, go find something!</i>'}</div></div>` : '') + `<div class="tn-head"><div class="tn-moon">${moonIcon(tn.moon.phase)}</div><div><b>${esc(sunLine)}</b><div class="muted">${esc(tn.conditions)}</div></div></div>
       ${tn.items.length ? tn.items.map((it, i) => `<div class="tn-item" style="animation-delay:${i * 60}ms"><div class="tn-ic">${it.icon}</div><div class="grow">
         <div class="tn-t">${esc(it.title)}<span class="tn-when">${esc(it.when)}</span></div><div class="tn-d">${esc(it.detail)}</div>
         <div class="tn-acts">${it.id ? `<button class="btn sm primary" data-find="${i}">🧭 Find it</button>` : ''}${it.show && this.ctx.shows.find((s) => s.id === it.show) ? `<button class="btn sm" data-show="${it.show}">▶ Show</button>` : ''}${it.kind === 'sat' ? `<button class="btn sm" data-ics="${i}">🔔 Remind me</button>` : ''}</div></div></div>`).join('')
         : '<p>Nothing bright is up tonight from here. Check the Events tab for what’s coming.</p>'}
       <p class="fine">Times are for your location${this.ctx.state.loc ? '' : ' (a rough guess: set it in ⚙️ Settings)'}.</p>`;
     el.querySelectorAll('[data-find]').forEach((b) => b.onclick = () => this.find(tn.items[+b.dataset.find]));
+    el.querySelectorAll('[data-sf]').forEach((b) => b.onclick = () => { this.ctx.startSafari(safari); this.find(safari[+b.dataset.sf]); });
     el.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => this.ctx.playShow(b.dataset.show));
     el.querySelectorAll('[data-ics]').forEach((b) => b.onclick = () => { const it = tn.items[+b.dataset.ics]; this.download([{ ...it, t: it.best, end: it.pass?.end }], 'skylens-flyover.ics'); });
   }

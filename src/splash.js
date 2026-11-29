@@ -37,7 +37,7 @@ export class Splash {
   }
   start() {
     this.running = true; let last = performance.now();
-    const loop = (now) => { if (!this.running) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
+    const loop = (now) => { if (!this.running) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; this.frame(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   stop() {
@@ -142,7 +142,7 @@ export class Splash {
     this.starMat.uniforms.uTime.value = t; this.mat.uniforms.uTime.value = t;
     this.sky.rotation.y = t * 0.012; this.sky.rotation.x = Math.sin(t * 0.05) * 0.05;
     // planet carousel: hold, then shrink away while the next one grows in
-    const cyc = HOLD + SWAP, k = t % cyc, n = Math.floor(t / cyc) % PLANETS.length;
+    const cyc = HOLD + SWAP, k = ((t % cyc) + cyc) % cyc, n = ((Math.floor(t / cyc) % PLANETS.length) + PLANETS.length) % PLANETS.length;
     if (n !== this.idx) { this.idx = n; this.setPlanet(n); }
     let s = 1; if (k < SWAP / 2) s = easeOut(k / (SWAP / 2)); else if (k > HOLD + SWAP / 2) s = 1 - easeIn((k - HOLD - SWAP / 2) / (SWAP / 2));
     const sz = this.cur.size * (0.15 + 0.85 * s);

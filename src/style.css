@@ -388,3 +388,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes bpBounce { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.25) rotate(8deg); } 100% { transform: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 370px) { #topbar { gap: 5px; } #topbar .iconbtn { width: 36px; height: 36px; font-size: 16px; } #skyState { display: none; } .pill.small { font-size: 11px; padding: 5px 8px; } }
+.offbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); margin-top: 10px; overflow: hidden; }
+.offbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width 0.2s; }
+.ev-photo { margin: 14px 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #000; animation: rise 0.6s 0.2s ease-out both; }
+.ev-photo img { display: block; width: 100%; max-height: 60vh; object-fit: cover; }
+.ev-photo figcaption { padding: 8px 12px; font-size: 12px; opacity: 0.85; display: flex; flex-direction: column; gap: 2px; }
+.ev-photo figcaption span { opacity: 0.6; font-size: 11px; }
+/* kids */
+.safari { padding: 14px; border-radius: 18px; margin-bottom: 10px; background: linear-gradient(135deg, rgba(255, 209, 102, 0.18), rgba(255, 120, 170, 0.14)); border: 1px solid rgba(255, 209, 102, 0.5); }
+.sf-h { font-size: 20px; font-weight: 800; color: var(--gold); }
+.safari p { margin: 4px 0 10px; opacity: 0.9 !important; font-size: 14px !important; }
+.sf-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-it { display: flex; align-items: center; gap: 6px; border-radius: 999px; padding: 9px 14px; font-weight: 700; font-size: 14px; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.25); }
+.sf-it span { font-size: 20px; }
+.sf-it.got { border-color: var(--acc); background: rgba(124, 255, 196, 0.15); }
+.sf-book { margin-top: 10px; font-size: 13px; }
+.sf-book span { font-size: 22px; margin-left: 3px; }
+.kids .roundbtn { width: 66px; height: 66px; }
+.kids .roundbtn span { font-size: 26px; }
+.kids .roundbtn small { font-size: 11px; font-weight: 700; }
+.kids .iconbtn { width: 44px; height: 44px; font-size: 20px; }
+.kids .sh-quiz .qz-o { font-size: 18px; padding: 14px; }
+@media (max-width: 380px) { .kids .roundbtn { width: 58px; height: 58px; } }

@@ -45,6 +45,15 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
         run: node scripts/build-voice.mjs
+      - name: Restore telescope photos
+        uses: actions/cache@v4
+        with:
+          path: public/photos
+          key: photos-v1-${{ hashFiles('scripts/fetch-photos.mjs') }}
+          restore-keys: photos-v1-
+      - name: Fetch telescope photos (best effort)
+        continue-on-error: true
+        run: node scripts/fetch-photos.mjs
       - run: npm run build
       - name: Publish to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
