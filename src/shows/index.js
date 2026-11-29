@@ -49,8 +49,8 @@ import neptune from './neptune.js';
 
 // Grouped for the Shows menu.
 export const GROUPS = [
-  ['Constellations', [bigdipper, ursaminor, draco, cassiopeia, perseus, andromeda, triangulum, aries, cetus, taurus, orion, lepus, canismajor, procyon, gemini, auriga, lynx, cancer, leo, hydra, coma, bootes, libra, coronaborealis, hercules, ophiuchus, scorpius, sagittarius, scutum, summer, delphinus, capricornus, fomalhaut, lacaille, crux, carina, ara, magellanic, octans]],
   ['Sun, Moon & planets', [sun, moon, mercury, venus, mars, jupiter, saturn, uranus, neptune]],
+  ['Constellations', [bigdipper, ursaminor, draco, cassiopeia, perseus, andromeda, triangulum, aries, cetus, taurus, orion, lepus, canismajor, procyon, gemini, auriga, lynx, cancer, leo, hydra, coma, bootes, libra, coronaborealis, hercules, ophiuchus, scorpius, sagittarius, scutum, summer, delphinus, capricornus, fomalhaut, lacaille, crux, carina, ara, magellanic, octans]],
 ];
 export const SHOWS = GROUPS.flatMap(([, list]) => list);
 // Show related to an object (by id, star proper name, or constellation id).
