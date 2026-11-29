@@ -43,7 +43,7 @@ export class Overlay {
       // Compass points on the horizon
       c.font = '600 15px system-ui, sans-serif'; c.textAlign = 'center';
       for (const [lbl, az] of [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]]) {
-        const p = this.project(camera, altAzToENU(0, az)); if (!p.on) continue;
+        const p = this.project(camera, altAzToENU(0, az)); if (!p.on || p.y > h - 120 || p.y < 60) continue;
         const big = lbl.length === 1; c.font = `${big ? 700 : 500} ${big ? 18 : 13}px system-ui, sans-serif`;
         this.text(lbl, p.x, p.y + 14, lbl === 'N' ? '#ff6b6b' : '#7cffc4');
       }

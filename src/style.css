@@ -40,13 +40,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .roundbtn { width: 62px; height: 62px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 0; }
 .roundbtn span { font-size: 22px; line-height: 1; }
 .roundbtn small { font-size: 10px; opacity: 0.8; margin-top: 3px; }
-#modeSeg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 4px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-#modeSeg button { border: 0; background: transparent; padding: 9px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; opacity: 0.75; }
-#modeSeg button.on { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #04121a; opacity: 1; box-shadow: 0 0 16px rgba(124, 255, 196, 0.5); }
 .shutter { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: transparent; padding: 5px; }
 .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform 0.1s; }
 .shutter:active span { transform: scale(0.85); }
-@media (max-width: 380px) { .roundbtn { width: 54px; height: 54px; } .shutter { width: 64px; height: 64px; } #modeSeg button { padding: 8px 9px; } }
+.shutter { flex: none; }
+@media (max-width: 380px) { .roundbtn { width: 56px; height: 56px; } .shutter { width: 64px; height: 64px; } }
+@media (max-width: 340px) { #bottombar { padding: 0 6px; gap: 4px; } .roundbtn { width: 52px; height: 52px; } .roundbtn small { font-size: 9px; } .shutter { width: 58px; height: 58px; } }
 
 /* sheet */
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 78vh; display: flex; flex-direction: column; z-index: 20; background: rgba(9, 13, 26, 0.94); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 0; overflow: hidden; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); animation: up 0.25s ease-out; user-select: text; -webkit-user-select: text; }
@@ -187,7 +186,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ev-actions .btn { flex: 1; padding: 13px 8px; font-size: 14px; }
 .ev-actions .btn.primary { flex: 1.3; box-shadow: 0 0 24px color-mix(in srgb, var(--ev-acc) 60%, transparent); }
 
-#modeWrap { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: -42px; }
-.campill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; transition: all 0.2s; }
-.campill.on { border-color: rgba(124,255,196,0.6); color: #aaffd8; box-shadow: 0 0 12px rgba(124,255,196,0.25); }
-.campill:not(.on) .cam-ic { filter: grayscale(1); opacity: 0.7; }
+
+/* bottom row: Find / Camera / Sky Map / Align / Shutter */
+#bottombar { justify-content: space-between; gap: 6px; padding: 0 12px; }
+.roundbtn { position: relative; flex: none; transition: transform 0.1s, border-color 0.2s, box-shadow 0.2s; }
+.roundbtn:active { transform: scale(0.92); }
+.roundbtn .state { position: absolute; top: -4px; right: -4px; font-style: normal; font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 999px; background: #3a4258; color: #cfd6ea; border: 1px solid rgba(255,255,255,0.2); }
+#camBtn.on { border-color: rgba(124,255,196,0.6); box-shadow: 0 0 14px rgba(124,255,196,0.25); }
+#camBtn.on .state { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #04121a; border: 0; }
+#camBtn:not(.on) .cam-ic { filter: grayscale(1); opacity: 0.6; position: relative; }
+#camBtn:not(.on) .cam-ic::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: 2.5px; background: #ff6b6b; transform: rotate(-35deg); border-radius: 2px; }
+#modeBtn .mode-val { font-size: 17px; font-weight: 900; letter-spacing: 0.5px; background: linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; line-height: 22px; }
+#modeBtn.m-3d { border-color: rgba(124,255,196,0.6); box-shadow: 0 0 16px rgba(111,211,255,0.35); }
+#modeBtn.m-off .mode-val { background: none; color: #aab3c8; -webkit-text-fill-color: #aab3c8; }
+#modeBtn .dots { position: absolute; bottom: -9px; display: flex; gap: 3px; }
+#modeBtn .dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.25); }
+#modeBtn .dots i.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }

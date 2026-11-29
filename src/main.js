@@ -98,7 +98,7 @@ async function toggleCamera() {
     if (state.mode === 'off') setMode('lite');
     toast('Camera off: showing the sky map. Move your phone to look around.', 3000);
   } else {
-    $('#camBtn .cam-txt').textContent = 'Starting…';
+    $('#camBtn .state').textContent = '…';
     state.camOn = await startCamera(); store.set('camera', true);
     if (!state.camOn) toast('Could not start the camera. Check camera permission for this site.', 4000);
   }
@@ -106,7 +106,7 @@ async function toggleCamera() {
 }
 function updateCamBtn() {
   const b = $('#camBtn'); b.classList.toggle('on', state.camOn); b.setAttribute('aria-pressed', state.camOn);
-  b.querySelector('.cam-txt').textContent = state.camOn ? 'Camera on' : 'Camera off';
+  b.querySelector('.state').textContent = state.camOn ? 'ON' : 'OFF';
 }
 
 function requestLocation() {
@@ -213,10 +213,12 @@ function updateGuide(v) {
 
 // ---------------------------------------------------------------- interactions
 function setMode(m) {
-  if (m === 'off' && state.started && !state.camOn) toast('Camera and overlay are both off. Turn one on to see the sky.', 3000);
   state.mode = m; store.set('mode', m); scene.setMode(m);
   app.classList.remove('mode-off', 'mode-lite', 'mode-3d'); app.classList.add('mode-' + m);
-  document.querySelectorAll('#modeSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-checked', b.dataset.mode === m); });
+  const mb = $('#modeBtn'); mb.className = 'roundbtn m-' + m;
+  mb.querySelector('.mode-val').textContent = { off: 'Off', lite: 'Lite', '3d': '3D' }[m];
+  mb.querySelector('.dots')?.remove();
+  mb.insertAdjacentHTML('beforeend', `<span class="dots">${['off', 'lite', '3d'].map((k) => `<i class="${k === m ? 'on' : ''}"></i>`).join('')}</span>`);
 }
 
 function identify(x, y) {
@@ -493,7 +495,11 @@ function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.c
 function bindUI() {
   $('#startBtn').onclick = () => start(true);
   $('#startNoCam').onclick = () => start(false);
-  document.querySelectorAll('#modeSeg button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+  $('#modeBtn').onclick = () => {
+    const next = { off: 'lite', lite: '3d', '3d': 'off' }[state.mode];
+    if (next === 'off' && !state.camOn) { setMode('lite'); toast('Sky Map: Lite (Off would leave nothing to see with the camera off)', 2500); return; }
+    setMode(next); if (state.started) toast({ off: 'Sky Map off: just the camera. Tap anything to identify it.', lite: 'Sky Map: Lite, simple labels and dots', '3d': 'Sky Map: 3D, full effects' }[next], 1800);
+  };
   $('#searchBtn').onclick = openSearch;
   $('#settingsBtn').onclick = openSettings;
   $('#clockBtn').onclick = openTime;
