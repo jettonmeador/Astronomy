@@ -19,7 +19,7 @@ class BaseStage {
   }
   size() {
     const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-    if (this.w !== w || this.h !== h) { this.renderer.setSize(w, h, false); this.c2.width = w * dpr; this.c2.height = h * dpr; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.w = w; this.h = h; this.dpr = dpr; }
+    if (this.w !== w || this.h !== h) { this.renderer.setSize(w, h, false); this.c2.width = w * dpr; this.c2.height = h * dpr; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fitFov?.(); this.w = w; this.h = h; this.dpr = dpr; }
   }
   proj(v) { const p = v.clone().project(this.camera); if (p.z > 1) return null; return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h }; }
   tick(dt, paused) {
@@ -41,10 +41,12 @@ class BaseStage {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false }));
   }
-  label(c, p, text, sub, color = '#fff', a = 1) {
-    if (!p || a <= 0) return; c.globalAlpha = a; c.font = '700 14px system-ui, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left';
-    c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineJoin = 'round'; c.strokeText(text, p.x + 12, p.y - 8); c.fillStyle = color; c.fillText(text, p.x + 12, p.y - 8);
-    if (sub) { c.font = '600 12px system-ui, sans-serif'; c.strokeText(sub, p.x + 12, p.y + 8); c.fillStyle = '#ffd166'; c.fillText(sub, p.x + 12, p.y + 8); }
+  label(c, p, text, sub, color = '#fff', a = 1, size = 14) {
+    if (!p || a <= 0) return; c.globalAlpha = a; c.font = `700 ${size}px system-ui, sans-serif`; c.textBaseline = 'middle';
+    c.font = '600 12px system-ui, sans-serif'; const sw = sub ? c.measureText(sub).width : 0; c.font = `700 ${size}px system-ui, sans-serif`;
+    const right = p.x + 12 + Math.max(c.measureText(text).width, sw) > this.w - 6; const x = right ? p.x - 12 : p.x + 12; c.textAlign = right ? 'right' : 'left';
+    c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineJoin = 'round'; c.strokeText(text, x, p.y - 8); c.fillStyle = color; c.fillText(text, x, p.y - 8);
+    if (sub) { c.font = '600 12px system-ui, sans-serif'; c.strokeText(sub, x, p.y + 8); c.fillStyle = '#ffd166'; c.fillText(sub, x, p.y + 8); }
     c.globalAlpha = 1;
   }
 }
@@ -81,7 +83,7 @@ export class SpaceStage extends BaseStage {
   updateCam() {
     const rel = new THREE.Vector3().sub(this.C).multiplyScalar(this.dist); // from C toward Earth
     rel.applyAxisAngle(this.up, this.angle * D2R);
-    this.camera.position.copy(this.C).add(rel); this.camera.up.copy(this.up); this.camera.lookAt(this.C); this.camera.updateProjectionMatrix();
+    this.camera.position.copy(this.C).add(rel); this.camera.up.copy(this.up); this.camera.lookAt(this.C.clone().addScaledVector(this.up, -rel.length() * 0.12)); this.camera.updateProjectionMatrix(); // subject sits above the captions
   }
   orbit(deg, sec, { dist, fov } = {}) {
     const a0 = this.angle, d0 = this.dist, f0 = this.camera.fov;
@@ -91,17 +93,27 @@ export class SpaceStage extends BaseStage {
   showSight(on, sec = 1) { const a0 = this.sightA; return this.player.tween(sec, (f) => { this.sightA = a0 + ((on ? 1 : 0) - a0) * f; this.sight.material.opacity = 0.35 * this.sightA; }); }
   update() { this.points.material.size = 22 + Math.sin(this.t * 2) * 2; }
   draw2d(c) {
-    if (this.labelA > 0) this.stars.forEach((s, i) => this.label(c, this.proj(this.pts[i]), s.proper || s.bayer, `${Math.round(s.ly)} light-years`, this.highlight.size && !this.highlight.has(s) ? '#ff9f80' : '#7cffc4', this.labelA));
+    if (this.labelA > 0) {
+      // Family members get short names plus one shared distance tag; outsiders get their own distance.
+      const fam = this.highlight;
+      this.stars.forEach((s, i) => { const out = fam.size && !fam.has(s); this.label(c, this.proj(this.pts[i]), s.proper || s.bayer, out || !fam.size ? `${Math.round(s.ly)} light-years` : '', out ? '#ff9f80' : '#7cffc4', this.labelA, !out && fam.size ? 12 : 14); });
+      if (fam.size) {
+        const ps = this.stars.map((s, i) => (fam.has(s) ? this.proj(this.pts[i]) : null)).filter(Boolean);
+        if (ps.length) { const y = Math.max(...ps.map((p) => p.y)) + 34, x = ps.reduce((a, p) => a + p.x, 0) / ps.length;
+          c.globalAlpha = this.labelA; c.font = '800 13px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)';
+          const t = 'Family: all about 80 light-years'; c.strokeText(t, x, y); c.fillStyle = '#7cffc4'; c.fillText(t, x, y); c.globalAlpha = 1; }
+      }
+    }
     if (this.sightA > 0) this.label(c, this.proj(new THREE.Vector3()), 'Earth (you)', '', '#ffe08a', this.sightA);
   }
 }
 
 // ---------------------------------------------------------------------------------------------
 export class SaturnStage extends BaseStage {
-  constructor(player) {
+  constructor(player, opts = {}) {
     super(player);
     this.scene.add(this.starfield());
-    const L = new THREE.Vector3(1, 0.25, 0.6).normalize(); this.L = L;
+    const L = new THREE.Vector3(0.75, 0.3, 1).normalize(); // sunlight from over the viewer's shoulder this.L = L;
     const mat = new THREE.ShaderMaterial({ vertexShader: SH.planetVert, fragmentShader: SH.planetFrag,
       uniforms: { uSun: { value: L.clone() }, uType: { value: 2 }, uMap: { value: null }, uHasMap: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(0.95, 0.85, 0.6) } } });
     this.ready = new Promise((res) => new THREE.TextureLoader().load('textures/saturn.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; mat.uniforms.uMap.value = t; mat.uniforms.uHasMap.value = 1; res(); }, undefined, () => res()));
@@ -115,7 +127,7 @@ export class SaturnStage extends BaseStage {
     this.ring = new THREE.Mesh(rg, this.ringMat); this.ring.rotation.x = -Math.PI / 2; this.tiltG.add(this.ring);
     // north-pole hexagon (drawn at ~78°N)
     const hx = []; for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2, la = 78 * D2R; hx.push(new THREE.Vector3(Math.cos(la) * Math.cos(a), Math.sin(la) * 0.902, Math.cos(la) * Math.sin(a)).multiplyScalar(1.004)); }
-    this.hex = new THREE.Line(new THREE.BufferGeometry().setFromPoints(hx), new THREE.LineBasicMaterial({ color: 0x7cffc4, transparent: true, opacity: 0 })); this.spinG.add(this.hex);
+    this.hexPts = hx; this.hexA = 0; this.hex = { material: { opacity: 0 } };
     // moons (distances compressed so they fit on screen)
     this.titan = this.moon(0.11, 0xd9a35b, 7.5, 0.18); this.encel = this.moon(0.05, 0xffffff, 3.4, 0.9);
     // Earth for scale (Saturn's equatorial radius is 9.45 Earth radii)
@@ -132,6 +144,13 @@ export class SaturnStage extends BaseStage {
     this.camDist = 400; this.camEl = 14; this.camAz = 0; this.tilt = 26.7; this.ringLabels = 0; this.moonLabels = 0; this.earthLabel = 0;
     this.applyTilt(); this.placeCam();
     this.enableDrag();
+    this.reset(opts);
+  }
+  reset(opts = {}) {
+    // Put the stage in a known state at the start of a chapter (so chapters can be skipped to directly).
+    this.ringLabels = this.moonLabels = this.earthLabel = 0; this.earth.visible = false; this.titan.visible = this.encel.visible = false;
+    this.hexA = 0; this.probe.visible = false; this.trail = []; this.trailLine.geometry.setFromPoints([]); this.dragOn = false;
+    const i = opts.instant; if (i) { if (i.dist != null) this.camDist = i.dist; if (i.el != null) this.camEl = i.el; this.camAz = i.az ?? 0; this.tilt = i.tilt ?? 26.7; this.lookX = 0; this.applyTilt(); this.placeCam(); }
   }
   moon(r, color, orbit, speed) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), new THREE.MeshBasicMaterial({ color }));
@@ -141,7 +160,12 @@ export class SaturnStage extends BaseStage {
   placeCam() {
     const el = this.camEl * D2R, az = this.camAz * D2R;
     this.camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(this.camDist);
-    this.camera.up.set(0, 1, 0); this.camera.lookAt(this.lookX || 0, 0, 0); this.camera.fov = 35; this.camera.updateProjectionMatrix();
+    this.camera.up.set(0, 1, 0); this.camera.lookAt(this.lookX || 0, 0, 0); this.fitFov();
+  }
+  fitFov() {
+    // Keep at least ~38° across the narrow side so the rings fit on a portrait phone.
+    const asp = this.camera.aspect || innerWidth / innerHeight;
+    this.camera.fov = clamp(2 * Math.atan(Math.tan(19 * D2R) / Math.min(1, asp)) / D2R, 34, 70); this.camera.updateProjectionMatrix();
   }
   to({ dist, el, az, tilt, lookX }, sec) {
     const s = { d: this.camDist, e: this.camEl, a: this.camAz, t: this.tilt, x: this.lookX || 0 };
@@ -156,7 +180,7 @@ export class SaturnStage extends BaseStage {
   fadeVal(key, v, sec) { const a = this[key]; return this.player.tween(sec, (f) => { this[key] = a + (v - a) * f; }); }
   showEarth(on, sec = 1.5) { this.earth.visible = true; this.earth.position.set(2.9, 0, 0); return this.fadeVal('earthLabel', on ? 1 : 0, sec).then(() => { this.earth.visible = on; }); }
   showMoons(on) { this.titan.visible = this.encel.visible = on; return this.fadeVal('moonLabels', on ? 1 : 0, 1); }
-  showHex(on, sec = 1) { return this.player.tween(sec, (f) => { this.hex.material.opacity = on ? f : 1 - f; }); }
+  showHex(on, sec = 1) { const a0 = this.hexA; return this.player.tween(sec, (f) => { this.hexA = a0 + ((on ? 1 : 0) - a0) * f; }); }
   async cassini(sec = 9) {
     this.probe.visible = true; this.trail = [];
     await this.player.tween(sec, (f) => {
@@ -182,6 +206,16 @@ export class SaturnStage extends BaseStage {
     this.ringMat.uniforms.uPlanetPos.value.set(0, 0, 0);
   }
   draw2d(c) {
+    if (this.hexA > 0) {
+      // The polar hexagon, drawn as a glowing outline that turns with the planet.
+      this.spinG.updateMatrixWorld();
+      const pts = this.hexPts.map((v) => this.proj(v.clone().applyMatrix4(this.spinG.matrixWorld)));
+      if (pts.every(Boolean)) {
+        c.save(); c.globalAlpha = this.hexA; c.strokeStyle = '#7cffc4'; c.lineWidth = 3; c.lineJoin = 'round'; c.shadowColor = '#7cffc4'; c.shadowBlur = 14;
+        c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke();
+        c.globalAlpha = this.hexA * 0.15; c.fillStyle = '#7cffc4'; c.fill(); c.restore();
+      }
+    }
     if (this.ringLabels > 0) {
       const at = (r) => { const v = new THREE.Vector3(r, 0, 0).applyEuler(this.tiltG.rotation); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0); return this.proj(v); };
       [['C ring', 1.4], ['B ring', 1.75], ['Cassini Division', 1.985], ['A ring', 2.15]].forEach(([n, r], i) => {

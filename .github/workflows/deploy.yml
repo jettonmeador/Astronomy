@@ -37,6 +37,18 @@ jobs:
             curl -fsSL --retry 2 -A "Mozilla/5.0" "https://www.solarsystemscope.com/textures/download/2k_$p.jpg" -o "public/textures/$out.jpg" || rm -f "public/textures/$out.jpg"
           done
           ls -la public/data/tle public/textures
+      - name: Restore recorded narration
+        uses: actions/cache@v4
+        with:
+          path: public/voice
+          key: voice-${{ vars.ELEVENLABS_VOICE_ID || 'brian' }}-${{ hashFiles('src/shows/*.js') }}
+          restore-keys: voice-${{ vars.ELEVENLABS_VOICE_ID || 'brian' }}-
+      - name: Record narration with ElevenLabs (only new or changed lines)
+        continue-on-error: true
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+        run: node scripts/build-voice.mjs
       - run: npm run build
       - name: Publish to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4

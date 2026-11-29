@@ -59,13 +59,16 @@ export class ShowPlayer {
     this.$('.sh-dots').innerHTML = show.chapters.map((c, i) => `<i data-i="${i}" title="${esc(c.title)}"></i>`).join('');
     this.$('.sh-dots').querySelectorAll('i').forEach((d) => d.onclick = () => this.jump(+d.dataset.i));
     this.setPlayIcon();
-    const api = this.api();
+    const rawApi = this.api();
     while (this.active && this.chapterIdx < show.chapters.length) {
       const idx = this.chapterIdx; this.jumpTo = null;
       this.token = { aborted: false }; let abortRes; this.abortPromise = new Promise((r) => { abortRes = r; }); this.token.fire = abortRes;
       this.markChapter(idx);
       try {
         this.resetChapter();
+        // Each chapter gets an API bound to its own token, so a chapter that was skipped or stopped can never touch the next one.
+        const tok = this.token, api = {};
+        for (const [k, v] of Object.entries(rawApi)) api[k] = typeof v === 'function' ? (...a) => { if (tok.aborted) throw new Abort(); return v(...a); } : v;
         await show.chapters[idx].run(api, this);
         if (this.active) this.chapterIdx = idx + 1;
       } catch (e) {
@@ -110,7 +113,10 @@ export class ShowPlayer {
 
   resetChapter() {
     this.clearAll(); this.setWarp(0); this.hideTitle(); this.cards([]); this.$('.sh-year').classList.add('hidden');
-    this.closeStages(); this.host.setDim(0.35); this.host.setGround(false);
+    // Keep a 3D stage alive across chapters that declare the same stage (no flicker); close the rest.
+    const keep = this.show.chapters[this.chapterIdx]?.stage;
+    this.stages = (this.stages || []).filter((s) => { if (s.name === keep) return true; s.dispose(); return false; });
+    this.host.setDim(this.stages.length ? 1 : 0.35); this.host.setGround(false);
     if (this.timeBase != null) { this.host.state.timeOffset = this.timeBase; this.host.forceUpdate(); }
   }
 
@@ -126,14 +132,16 @@ export class ShowPlayer {
       }
     }
     for (const l of this.layers.values()) if (l.pulse) l.phase = (l.phase || 0) + dt;
-    this.host.attitude.setManual(this.view.az, this.view.alt); this.host.attitude.manualLocked = true;
+    const at = this.host.attitude; at.source = 'manual'; at.manualLocked = true; at.setManual(this.view.az, this.view.alt, true);
     this.host.state.fovOverride = this.view.fov;
     this.stages?.forEach((s) => s.tick?.(dt, this.paused));
   }
-  wait(ms) { this.check(); return new Promise((r) => this.waiters.push({ t: this.clock + ms / 1000, resolve: r })).then(() => this.check()); }
+  // Fire-and-forget animations reject with Abort when a chapter is skipped; mark them handled so nothing leaks to the console.
+  quiet(p) { p.catch(() => {}); return p; }
+  wait(ms) { this.check(); return this.quiet(new Promise((r) => this.waiters.push({ t: this.clock + ms / 1000, resolve: r })).then(() => this.check())); }
   tween(sec, fn, e = ease.inOut) {
     this.check(); if (sec <= 0) { fn(1); return Promise.resolve(); }
-    return new Promise((r) => this.anims.push({ t0: this.clock, dur: sec, fn, ease: e, resolve: r })).then(() => this.check());
+    return this.quiet(new Promise((r) => this.anims.push({ t0: this.clock, dur: sec, fn, ease: e, resolve: r })).then(() => this.check()));
   }
 
   // ------------------------------------------------------------------ positions
@@ -250,7 +258,7 @@ export class ShowPlayer {
   async fly({ to, az, alt, fov, sec = 3 }) {
     this.check();
     let tAz = az, tAlt = alt;
-    if (to) { const d = Array.isArray(to) && to.length === 3 && typeof to[0] === 'number' && !to.kind ? this.host.sky.apparent(to) : Array.isArray(to) ? this.host.sky.apparent(this.centroid(to)) : this.enuOf(to); const aa = enuToAltAz(d); tAz = aa.az; tAlt = aa.alt; }
+    if (to) { const d = Array.isArray(to) && to.length === 3 && typeof to[0] === 'number' && !to.kind ? this.host.sky.apparent(to) : Array.isArray(to) ? this.host.sky.apparent(this.centroid(to)) : this.enuOf(to); const aa = enuToAltAz(d); tAz = aa.az; tAlt = aa.alt - (fov ?? this.view.fov) * 0.1; } // sit the subject a little above center, clear of the captions
     const a0 = this.view.az, al0 = this.view.alt, f0 = this.view.fov;
     const dAz = tAz == null ? 0 : norm180(tAz - a0), dAl = tAlt == null ? 0 : tAlt - al0, tf = fov ?? f0;
     // Zoom out a little mid-flight for a cinematic swoop on long moves
@@ -333,10 +341,12 @@ export class ShowPlayer {
 
   // ------------------------------------------------------------------ 3D stages
   async openStage(name, opts) {
-    this.check();
-    const factory = this.host.stages[name]; const st = factory(this, opts);
+    this.check(); const tok = this.token;
+    const old = (this.stages || []).find((s) => s.name === name);
+    if (old) { old.reset?.(opts || {}); return old; }
+    const factory = this.host.stages[name]; const st = factory(this, opts || {}); st.name = name;
     (this.stages ||= []).push(st);
-    await st.ready; return st;
+    await st.ready; if (tok.aborted) throw new Abort(); return st;
   }
   closeStages() { (this.stages || []).forEach((s) => s.dispose()); this.stages = []; }
 
@@ -404,7 +414,10 @@ export class ShowPlayer {
     l.items.forEach((it, i) => {
       const a = l.stagger ? clamp((l.alpha * (0.6 + l.stagger * l.items.length) - i * l.stagger) / 0.6, 0, 1) : l.alpha;
       if (a <= 0) return; const p = this.project(this.enuOf(it.at)); if (!p) return;
-      const dx = it.dx ?? 12, dy = it.dy ?? -12; ctx.globalAlpha = a; ctx.textAlign = dx < 0 ? 'right' : 'left';
+      let dx = it.dx ?? 12; const dy = it.dy ?? -12; ctx.globalAlpha = a;
+      const tw = Math.max(ctx.measureText(it.text).width, it.sub ? ctx.measureText(it.sub).width * 0.85 : 0);
+      if (dx > 0 && p.x + dx + tw > this.host.overlay.w - 6) dx = -dx; // flip to the left near the right edge
+      ctx.textAlign = dx < 0 ? 'right' : 'left';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineJoin = 'round'; ctx.strokeText(it.text, p.x + dx, p.y + dy);
       ctx.fillStyle = it.color || l.color; ctx.shadowColor = it.color || l.color; ctx.shadowBlur = 8; ctx.fillText(it.text, p.x + dx, p.y + dy); ctx.shadowBlur = 0;
       if (it.sub) { ctx.font = `500 ${l.size - 3}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(230,238,255,0.85)'; ctx.fillText(it.sub, p.x + dx, p.y + dy + l.size + 2); ctx.font = `700 ${l.size}px system-ui, sans-serif`; }

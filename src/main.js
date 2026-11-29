@@ -7,6 +7,9 @@ import { Overlay } from './overlay.js';
 import { infoData, eventHTML, icon, setConstellationNames, conName } from './info.js';
 import { Hero } from './hero.js';
 import { takePhoto } from './photo.js';
+import { ShowPlayer } from './shows/player.js';
+import { SpaceStage, SaturnStage } from './shows/stage.js';
+import { SHOWS, showFor } from './shows/index.js';
 import { D2R, R2D, clamp, norm180, norm360, compassPoint, compassWord, fmtNum, fmtTime, esc, store, angleBetween, altAzToENU } from './util.js';
 
 const $ = (s) => document.querySelector(s);
@@ -129,6 +132,7 @@ let last = performance.now(), lastSky = 0, lastSat = 0, lastTrail = 0, lastHud =
 function forceUpdate() { lastSky = 0; lastSat = 0; lastTrail = 0; }
 
 function cameraFov() {
+  if (state.showing && state.fovOverride) return state.fovOverride;
   // Vertical field of view of the screen, from the camera's long-side FOV and the object-fit: cover crop.
   const w = W(), h = H();
   const vw = video.videoWidth || (w > h ? 4 : 3), vh = video.videoHeight || (w > h ? 3 : 4);
@@ -153,13 +157,15 @@ function loop(t) {
     }
     scene.updateSats(sats.list, state.selected?.id, trails);
   }
+  player?.tick(dt);
   attitude.tick(dt);
   const w = W(), h = H(), dpr = Math.min(window.devicePixelRatio || 1, state.mode === '3d' ? 2 : 1.5);
   scene.setView(attitude.q, cameraFov(), w, h, dpr);
-  scene.planetarium = !state.camOn;
-  if (state.mode !== 'off') scene.render(dt);
+  scene.planetarium = !state.camOn || state.showing;
+  if (state.showing) scene.render(dt, { heavy: true }); else if (state.mode !== 'off') scene.render(dt);
   overlay.resize(w, h, Math.min(window.devicePixelRatio || 1, 2));
-  overlay.draw(scene.camera, state.mode, { dt, selected: state.selected, target: state.target, calibrating: state.calibrating, layers: state.layers, selectedId: state.selected?.id });
+  if (state.showing) { overlay.draw(scene.camera, 'show', { dt, layers: state.layers }); player.draw(overlay.ctx); }
+  else overlay.draw(scene.camera, state.mode, { dt, selected: state.selected, target: state.target, calibrating: state.calibrating, layers: state.layers, selectedId: state.selected?.id });
   if (t - lastHud > 200) { lastHud = t; updateHud(); }
   video.style.transform = state.zoom !== 1 ? `scale(${state.zoom})` : '';
   requestAnimationFrame(loop);
@@ -267,6 +273,8 @@ function showInfo(o, note) {
   acts.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeInfo(); };
   acts.querySelector('[data-act=calibrate]').onclick = () => { closeInfo(); startCalibration(o); };
   acts.querySelector('[data-act=close]').onclick = closeInfo;
+  const sh = showFor(o);
+  if (sh) { acts.insertAdjacentHTML('afterbegin', `<button class="btn show-btn" data-act="show">▶ Watch the ${esc(sh.title)} show</button>`); acts.querySelector('[data-act=show]').onclick = () => playShow(sh); }
   navigator.vibrate?.(15);
 }
 function closeInfo() {
@@ -439,6 +447,49 @@ function openTime() {
   body.querySelector('#tdate').onchange = (e) => { const d = new Date(e.target.value); if (!isNaN(d)) { state.timeOffset = d - Date.now(); forceUpdate(); lbl(); } };
 }
 
+// ---------------------------------------------------------------- observatory shows
+let player = null, showSaved = null;
+function getPlayer() {
+  if (player) return player;
+  player = new ShowPlayer({
+    get sky() { return sky; }, get scene() { return scene; }, get overlay() { return overlay; }, get attitude() { return attitude; }, state,
+    enter() {
+      showSaved = { source: attitude.source, locked: attitude.manualLocked, manual: { ...attitude.manual }, zoom: state.zoom, target: state.target, timeOffset: state.timeOffset, timeSpeed: state.timeSpeed };
+      closeInfo(); closeSheet();
+      state.showing = true; state.zoom = 1; state.selected = null; state.timeSpeed = 1;
+      $('#guide').classList.add('hidden'); app.classList.add('in-show');
+      scene.forceNight = true; scene.layers = { ...state.layers, sats: false, grid: false, constellations: true }; scene.dim = 0.35; scene.groundOverride = false;
+      forceUpdate();
+    },
+    exit() {
+      const sv = showSaved || {};
+      state.showing = false; state.fovOverride = null; app.classList.remove('in-show');
+      scene.forceNight = false; scene.layers = state.layers; scene.dim = 0; scene.groundOverride = null;
+      state.zoom = sv.zoom ?? 1; state.timeOffset = sv.timeOffset ?? 0; state.timeSpeed = sv.timeSpeed ?? 1;
+      attitude.manualLocked = sv.locked ?? false; attitude.source = sv.source ?? 'none';
+      if (sv.source === 'manual' && sv.manual) attitude.setManual(sv.manual.az, sv.manual.alt);
+      if (sv.target) setTarget(sv.target);
+      if (!state.camOn) paintSkyBg();
+      forceUpdate();
+    },
+    setDim: (v) => { scene.dim = v; }, getDim: () => scene.dim || 0,
+    setGround: (on) => { scene.groundOverride = on; },
+    currentFov: () => cameraFov(), forceUpdate,
+    guideTo: (o) => { setTarget(o); state.selected = o; },
+    stages: { space: (p, o) => new SpaceStage(p, o), saturn: (p, o) => new SaturnStage(p, o) },
+  });
+  return player;
+}
+function playShow(show, chapter = 0) { getPlayer().play(show, chapter); }
+function openShows() {
+  const body = $('#sheet .sheet-body');
+  body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎬</div><div><h2>Observatory</h2><div class="sub">Narrated, interactive shows on your own sky</div></div></div>
+    <div class="show-list">${SHOWS.map((s) => `<button class="show-card" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${s.chapters.length} chapters · about ${s.minutes} min · quiz</div></span><span class="sc-play">▶</span></button>`).join('')}</div>
+    <p class="soon">More constellations and planets coming soon. Turn your sound on 🔊</p></div>`;
+  openSheet();
+  body.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => playShow(SHOWS.find((s) => s.id === b.dataset.show)));
+}
+
 // ---------------------------------------------------------------- photo
 async function shoot() {
   $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go');
@@ -502,6 +553,7 @@ function bindUI() {
   };
   $('#searchBtn').onclick = openSearch;
   $('#settingsBtn').onclick = openSettings;
+  $('#showsBtn').onclick = openShows;
   $('#clockBtn').onclick = openTime;
   $('#calibBtn').onclick = openCalibrate;
   $('#shutterBtn').onclick = shoot;
@@ -510,7 +562,7 @@ function bindUI() {
   $('#sheet .sheet-close').onclick = closeSheet;
   $('#backdrop').onclick = closeSheet;
   $('#event .ev-close').onclick = closeInfo;
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInfo(); closeSheet(); } });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (state.showing) player.stop(); closeInfo(); closeSheet(); } });
   // swipe down from the top of the info page to close it
   { const sc = $('#event .ev-scroll'); let y0 = null;
     sc.addEventListener('touchstart', (e) => { y0 = sc.scrollTop <= 0 && !e.target.closest('#heroCanvas') ? e.touches[0].clientY : null; }, { passive: true });
@@ -532,4 +584,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 boot().catch((e) => { console.error(e); $('#loadMsg').textContent = 'Failed to load: ' + e.message; });
 
 // Debug/testing hook
-window.__sky = { toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime };
+window.__sky = { toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime, openShows, playShow: (id, ch) => playShow(SHOWS.find((s) => s.id === id), ch), get player() { return player; } };
