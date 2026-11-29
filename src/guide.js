@@ -95,9 +95,9 @@ export class SkyGuide {
 
   // ------------------------------------------------------------------ Progress
   render_progress(el) {
-    const P = this.ctx.progress, total = this.ctx.shows.length, done = P.showsDone(), cons = P.consCount(), pl = P.planetsSpotted();
+    const P = this.ctx.progress, total = P.totalShows, done = P.showsDone(), cons = P.consCount(), pl = P.planetsSpotted();
     const steps = P.pathSteps(), sd = steps.filter((s) => s.done).length;
-    const ring = (v, max, label, icon) => { const f = Math.min(1, v / max); return `<div class="pr-ring" style="--f:${f}"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" style="stroke-dasharray:${(f * 100).toFixed(1)} 100"/></svg><div class="pr-in"><span>${icon}</span><b>${v}<small>/${max}</small></b></div><div class="pr-l">${label}</div></div>`; };
+    const ring = (v, max, label, icon) => { const f = Math.min(1, v / max); return `<div class="pr-ring" style="--f:${f}"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" style="stroke-dasharray:${(f * 100).toFixed(1)} 100;${f ? "" : "opacity:0"}"/></svg><div class="pr-in"><span>${icon}</span><b>${v}<small>/${max}</small></b></div><div class="pr-l">${label}</div></div>`; };
     el.innerHTML = `<div class="pr-rings">${ring(cons, 88, 'Constellations spotted', '✨')}${ring(done, total, 'Shows finished', '🎬')}${ring(pl.length, 5, 'Planets spotted', '🪐')}</div>
       <p class="fine center">Spots count when you find something with your phone pointed at the real sky.</p>
       <h3>🌟 Your first night out <span class="muted">${sd}/${steps.length}</span></h3>${this.pathHTML(steps)}

@@ -206,7 +206,7 @@ function updateHud() {
   $('#liveDot').classList.toggle('past', Math.abs(state.timeOffset) > 60e3 || state.timeSpeed !== 1);
   $('#skyState').textContent = { day: 'Day', 'civil twilight': 'Twilight', 'nautical twilight': 'Twilight', 'astronomical twilight': 'Dusk/dawn', night: 'Night' }[sky.skyState()];
   const v = attitude.viewAltAz();
-  $('#heading').textContent = `${compassPoint(v.az)} ${fmtNum(v.az, 0)}° · ${v.alt >= 0 ? '↑' : '↓'}${fmtNum(Math.abs(v.alt), 0)}°` + (state.zoom > 1.05 ? ` · ${fmtNum(state.zoom, 1)}×` : '');
+  $('#heading').textContent = `${compassPoint(v.az)} ${fmtNum(v.az, 0)}° ${v.alt >= 0 ? '↑' : '↓'}${fmtNum(Math.abs(v.alt), 0)}°` + (state.zoom > 1.05 ? ` ${fmtNum(state.zoom, 1)}×` : '');
   if (state.target) updateGuide(v);
   if (state.calibrating) {
     const o = state.calibrating;
@@ -293,7 +293,8 @@ function showInfo(o, note) {
   acts.querySelector('[data-act=calibrate]').onclick = () => { closeInfo(); startCalibration(o); };
   acts.querySelector('[data-act=close]').onclick = closeInfo;
   const sh = showFor(o);
-  if (sh) { acts.insertAdjacentHTML('afterbegin', `<button class="btn show-btn" data-act="show">▶ Watch the ${esc(sh.title)} show</button>`); acts.querySelector('[data-act=show]').onclick = () => playShow(sh); }
+  ev.classList.toggle('has-show', !!sh);
+  if (sh) { acts.insertAdjacentHTML('afterbegin', `<button class="btn show-btn" data-act="show">▶ Watch the show: ${esc(sh.title)}</button>`); acts.querySelector('[data-act=show]').onclick = () => playShow(sh); }
   navigator.vibrate?.(15);
 }
 function closeInfo() {
@@ -447,7 +448,17 @@ function openSettings() {
     <button class="btn" id="offBtn">${offlineReady() ? '🔄 Update offline copy' : '📥 Download for offline'}</button><div class="offbar hidden"><i></i></div>
     <h3>Help</h3><button class="btn" id="tourAgain">✨ Take the tour again</button>
     <h3>About</h3>
-    <p>Planet, Sun and Moon positions: astronomy-engine (accurate to about 1 arcminute). Stars: HYG Database v4.1 (CC BY-SA 4.0), corrected for proper motion, precession, nutation and refraction. Satellites: CelesTrak orbital elements with SGP4. Magnetic declination: NOAA World Magnetic Model 2025. Constellation lines: d3-celestial. Planet textures (when available): Solar System Scope (CC BY 4.0). Moon texture via three.js examples.</p></div>`;
+    <div class="about"><div class="about-brand"><b>SkyLens <span>AR</span></b><small>Version ${__APP_VERSION__}</small></div>
+    <dl class="credits">
+      <dt>Sun, Moon & planets</dt><dd>astronomy-engine (about 1 arcminute accuracy)</dd>
+      <dt>Stars</dt><dd>HYG Database v4.1 (CC BY-SA 4.0), corrected for motion, precession and refraction</dd>
+      <dt>Satellites</dt><dd>CelesTrak orbital elements, SGP4</dd>
+      <dt>Compass</dt><dd>NOAA World Magnetic Model 2025</dd>
+      <dt>Constellation lines</dt><dd>d3-celestial</dd>
+      <dt>Planet textures</dt><dd>Solar System Scope (CC BY 4.0); Moon via three.js</dd>
+      <dt>Telescope photos</dt><dd>NASA Image and Video Library (credited on each page)</dd>
+      <dt>Narration</dt><dd>Studio voice by ElevenLabs</dd>
+    </dl></div></div>`;
   openSheet();
   body.querySelector('#dark').value = state.darkness;
   body.querySelectorAll('[data-l]').forEach((c) => c.onchange = () => { L[c.dataset.l] = c.checked; store.set('layers', L); overlay.labels = { stars: L.starNames, constellations: L.constNames }; });
@@ -625,7 +636,7 @@ function celebrate(b) {
     const el = $('#badgePop'); el.querySelector('.bp-k').textContent = x.kicker || 'Badge earned!'; el.querySelector('.bp-i').textContent = x.icon; el.querySelector('.bp-n').textContent = x.name; el.querySelector('.bp-d').textContent = x.desc;
     el.classList.remove('hidden'); chime(); navigator.vibrate?.([30, 40, 30, 40, 80]);
     let done = false; const close = () => { if (done) return; done = true; el.classList.add('hidden'); badgeQueue.shift(); setTimeout(next, 400); };
-    el.onclick = close; setTimeout(close, 4500);
+    el.onclick = close; setTimeout(close, 3600);
   };
   // don't interrupt a show's quiz: wait until it's over
   const go = () => (state.showing ? setTimeout(go, 1500) : next()); setTimeout(go, 600);
