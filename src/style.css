@@ -111,14 +111,50 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
 
 /* intro */
-#intro { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: radial-gradient(ellipse at 50% 20%, #1b2a66 0%, #070b1d 55%, #02030a 100%); overflow-y: auto; }
-.intro-card { max-width: 400px; text-align: center; }
-.logo { font-size: 64px; filter: drop-shadow(0 0 20px rgba(124, 255, 196, 0.6)); }
-.intro-card h1 { margin: 6px 0; font-size: 38px; letter-spacing: 1px; }
-.intro-card h1 span { background: linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tag { opacity: 0.85; }
-.intro-card ul { list-style: none; padding: 0; text-align: left; margin: 18px 0; }
-.intro-card li { padding: 8px 12px; margin: 6px 0; background: rgba(255, 255, 255, 0.06); border-radius: 12px; }
+#intro { position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--safe-t) + 26px) 20px calc(var(--safe-b) + 18px); background: #02030a; overflow: hidden; transition: opacity 0.6s ease; }
+#intro.hidden { display: flex !important; opacity: 0; pointer-events: none; }
+#intro.gone { display: none !important; }
+#splashGl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.intro-top { position: relative; text-align: center; animation: rise 1s ease-out both; }
+.intro-top h1 { margin: 0; font-size: 42px; letter-spacing: 1px; text-shadow: 0 2px 20px rgba(0, 0, 0, 0.8); }
+.intro-top h1 span { background: linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.intro-top .tag { margin: 6px auto 0; max-width: 320px; opacity: 0.85; text-shadow: 0 1px 10px #000; }
+.splash-cap { position: relative; text-align: center; margin-top: auto; margin-bottom: 14px; opacity: 0; min-height: 40px; }
+.splash-cap.in { animation: capIn 7.5s ease both; }
+.splash-cap b { display: block; font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
+.splash-cap span { font-size: 13px; opacity: 0.75; }
+@keyframes capIn { 0% { opacity: 0; transform: translateY(8px); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.intro-card { position: relative; width: 100%; max-width: 400px; text-align: center; padding: 16px; border-radius: 22px; background: rgba(8, 12, 28, 0.55); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: rise 1s 0.3s ease-out both; }
+.ticker { position: relative; height: 22px; margin-bottom: 12px; font-size: 14px; }
+.ticker div { position: absolute; inset: 0; opacity: 0; animation: tick 20s infinite; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker div:nth-child(2) { animation-delay: 4s; } .ticker div:nth-child(3) { animation-delay: 8s; } .ticker div:nth-child(4) { animation-delay: 12s; } .ticker div:nth-child(5) { animation-delay: 16s; }
+@keyframes tick { 0% { opacity: 0; transform: translateY(10px); } 4%, 18% { opacity: 1; transform: none; } 22%, 100% { opacity: 0; transform: translateY(-10px); } }
+.intro-row { display: flex; gap: 8px; margin-top: 10px; }
+.intro-row .btn { flex: 1; font-size: 13px; padding: 11px 6px; }
+.btn.ghost { background: rgba(255, 255, 255, 0.07); }
+#tourBtn { border-color: rgba(255, 209, 102, 0.55); color: var(--gold); box-shadow: 0 0 18px rgba(255, 209, 102, 0.18); }
+/* guided tour */
+#tour { position: absolute; inset: 0; z-index: 200; pointer-events: none; }
+#tour .tour-block { position: absolute; inset: 0; pointer-events: auto; }
+#tour.free .tour-block { pointer-events: none; }
+#tour .tour-spot { position: absolute; opacity: 0; box-shadow: 0 0 0 9999px rgba(2, 4, 12, 0.72), 0 0 0 2px var(--acc), 0 0 24px 4px rgba(124, 255, 196, 0.5); transition: all 0.35s cubic-bezier(.3,.9,.3,1); pointer-events: none; animation: spotPulse 1.8s ease-in-out infinite; }
+#tour.center .tour-spot, #tour.free .tour-spot { opacity: 0 !important; }
+#tour.center .tour-block { background: rgba(2, 4, 12, 0.55); }
+@keyframes spotPulse { 50% { box-shadow: 0 0 0 9999px rgba(2, 4, 12, 0.72), 0 0 0 2px var(--acc), 0 0 34px 8px rgba(124, 255, 196, 0.7); } }
+#tour .tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(360px, calc(100vw - 28px)); padding: 16px 16px 12px; border-radius: 18px; background: rgba(10, 15, 32, 0.96); border: 1px solid rgba(124, 255, 196, 0.35); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); pointer-events: auto; transition: top 0.35s cubic-bezier(.3,.9,.3,1); }
+#tour.center .tour-card { top: 50% !important; transform: translate(-50%, -50%); text-align: center; }
+#tour.free .tour-card { top: auto !important; bottom: calc(var(--safe-b) + 110px); }
+#tour .tour-card.pop { animation: tourPop 0.35s ease-out; }
+@keyframes tourPop { from { opacity: 0; scale: 0.94; } }
+#tour .tour-ic { font-size: 40px; line-height: 1; }
+#tour .tour-ic:empty { display: none; }
+#tour h3 { margin: 6px 0 4px; font-size: 18px; color: var(--acc); }
+#tour p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; opacity: 0.92; }
+#tour .tour-dots { display: flex; gap: 5px; justify-content: center; margin: 4px 0 10px; }
+#tour .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); transition: all 0.3s; }
+#tour .tour-dots i.on { width: 18px; border-radius: 3px; background: var(--acc); }
+#tour .tour-nav { display: flex; align-items: center; gap: 8px; }
+#tour .tour-nav .linkbtn { margin: 0; font-size: 13px; }
 .fine { font-size: 12px; opacity: 0.65; }
 .stars-bg { position: absolute; inset: 0; pointer-events: none; }
 
@@ -278,3 +314,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ev-actions .btn.show-btn { background: linear-gradient(135deg, #ffd166, #ff9f6b); color: #1a0e00; border: 0; }
 #app.in-show #gl { display: block !important; }
 @media (max-width: 430px) { #skyState { display: none; } }
+#tour .grow { flex: 1; }
+@media (max-height: 600px) { .splash-cap { display: none; } .intro-top h1 { font-size: 34px; } .intro-top .tag { font-size: 14px; } }
+@media (max-width: 360px) { .ticker { font-size: 12.5px; } }

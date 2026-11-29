@@ -77,19 +77,23 @@
 
     <!-- onboarding -->
     <div id="intro">
-      <div class="intro-card">
-        <div class="logo">🔭</div>
+      <canvas id="splashGl" aria-hidden="true"></canvas>
+      <div class="intro-top">
         <h1>SkyLens <span>AR</span></h1>
-        <p class="tag">Point your phone at the sky. See what's up there, day or night.</p>
-        <ul>
-          <li>🪐 Planets, stars, constellations, the Moon and live satellites</li>
-          <li>👆 Tap anything to learn what it is</li>
-          <li>🔍 Search and follow the arrow to find it</li>
-          <li>📸 Snap a photo with everything labeled</li>
-        </ul>
+        <p class="tag">Point your phone at the sky. See what’s up there, day or night.</p>
+      </div>
+      <div id="splashCap" class="splash-cap"></div>
+      <div class="intro-card">
+        <div class="ticker" aria-live="off">
+          <div>🪐 Planets, stars and live satellites</div>
+          <div>🎬 Narrated shows for all 88 constellations</div>
+          <div>👆 Tap anything to learn what it is</div>
+          <div>🔍 Search and follow the arrow to find it</div>
+          <div>📸 Snap a photo with everything labeled</div>
+        </div>
         <button id="startBtn" class="btn primary big">Start sky view</button>
+        <div class="intro-row"><button id="tourBtn" class="btn ghost">✨ Take the tour</button><button id="startNoCam" class="btn ghost">🗺️ Explore without camera</button></div>
         <p class="fine">Uses your camera, location and motion sensors. Nothing leaves your phone.</p>
-        <button id="startNoCam" class="linkbtn">Explore without the camera</button>
         <div id="loadMsg" class="fine"></div>
       </div>
     </div>

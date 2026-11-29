@@ -6,6 +6,8 @@ import { SkyScene } from './scene3d.js';
 import { Overlay } from './overlay.js';
 import { infoData, eventHTML, icon, setConstellationNames, conName } from './info.js';
 import { Hero } from './hero.js';
+import { Splash } from './splash.js';
+import { Tour } from './tour.js';
 import { takePhoto } from './photo.js';
 import { ShowPlayer } from './shows/player.js';
 import { SpaceStage, SaturnStage, PlanetStage } from './shows/stage.js';
@@ -32,6 +34,8 @@ let sky, sats, scene, overlay, attitude;
 const W = () => window.innerWidth, H = () => window.innerHeight;
 
 // ---------------------------------------------------------------- boot
+let splash = null;
+try { splash = new Splash($('#splashGl'), $('#splashCap')); splash.start(); } catch (e) { console.warn('splash', e); }
 async function boot() {
   const msg = $('#loadMsg'); msg.textContent = 'Loading star catalog…';
   const get = (f) => fetch('data/' + f).then((r) => r.json());
@@ -70,6 +74,7 @@ async function start(withCamera) {
   const pCam = withCamera && store.get('camera', true) ? startCamera() : Promise.resolve(false);
   requestLocation();
   $('#intro').classList.add('hidden');
+  setTimeout(() => { $('#intro').classList.add('gone'); splash?.stop(); splash = null; }, 700);
   state.started = true;
   const okOri = await pOri;
   attitude.start();
@@ -416,6 +421,7 @@ function openSettings() {
     ${state.loc ? '' : '<p>⚠️ Location not set, using a rough guess from your time zone.</p>'}
     <h3>Camera field of view</h3>
     <input type="range" id="fov" min="40" max="110" step="1" value="${state.fovLong}"><p>Now ${state.fovLong}° (long side). If labels drift apart from real stars toward the screen edges, adjust this until they match. Most main phone cameras are 65–75°.</p>
+    <h3>Help</h3><button class="btn" id="tourAgain">✨ Take the tour again</button>
     <h3>About</h3>
     <p>Planet, Sun and Moon positions: astronomy-engine (accurate to about 1 arcminute). Stars: HYG Database v4.1 (CC BY-SA 4.0), corrected for proper motion, precession, nutation and refraction. Satellites: CelesTrak orbital elements with SGP4. Magnetic declination: NOAA World Magnetic Model 2025. Constellation lines: d3-celestial. Planet textures (when available): Solar System Scope (CC BY 4.0). Moon texture via three.js examples.</p></div>`;
   openSheet();
@@ -425,6 +431,7 @@ function openSettings() {
   body.querySelector('#dark').onchange = (e) => { state.darkness = sky.darkness = e.target.value; store.set('darkness', state.darkness); };
   body.querySelector('#fov').oninput = (e) => { state.fovLong = +e.target.value; store.set('fovLong', state.fovLong); e.target.nextElementSibling.firstChild.textContent = `Now ${state.fovLong}° (long side). `; };
   body.querySelector('#setLoc').onclick = () => { const lat = parseFloat(body.querySelector('#lat').value), lon = parseFloat(body.querySelector('#lon').value); if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { state.loc = { lat, lon, elev: 0 }; store.set('loc', state.loc); sky.setObserver(lat, lon, 0); updateDeclination(); forceUpdate(); toast('Location saved'); } };
+  body.querySelector('#tourAgain').onclick = () => { closeSheet(); setTimeout(() => tour.start(), 300); };
   body.querySelector('#gps').onclick = () => { requestLocation(); toast('Asking for GPS…'); };
 }
 
@@ -546,6 +553,7 @@ function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.c
 function bindUI() {
   $('#startBtn').onclick = () => start(true);
   $('#startNoCam').onclick = () => start(false);
+  $('#tourBtn').onclick = () => { start(false); setTimeout(() => tour.start(), 650); };
   $('#modeBtn').onclick = () => {
     const next = { off: 'lite', lite: '3d', '3d': 'off' }[state.mode];
     if (next === 'off' && !state.camOn) { setMode('lite'); toast('Sky Map: Lite (Off would leave nothing to see with the camera off)', 2500); return; }
@@ -584,4 +592,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 boot().catch((e) => { console.error(e); $('#loadMsg').textContent = 'Failed to load: ' + e.message; });
 
 // Debug/testing hook
-window.__sky = { toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime, openShows, playShow: (id, ch) => playShow(SHOWS.find((s) => s.id === id), ch), get player() { return player; } };
+const tour = new Tour({ open: (k) => (k === 'settings' ? openSettings() : openShows()), closeSheet: () => closeSheet() });
+window.__sky = { startTour: () => tour.start(), toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime, openShows, playShow: (id, ch) => playShow(SHOWS.find((s) => s.id === id), ch), get player() { return player; } };
