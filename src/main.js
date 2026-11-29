@@ -228,15 +228,18 @@ function showInfo(o, note) {
   ev.style.setProperty('--ev-acc', d.accent);
   sc.innerHTML = eventHTML(d, note);
   sc.scrollTop = 0;
+  // Keep the action buttons pinned to the bottom of the screen (outside the scrolling area).
+  ev.querySelector(':scope > .ev-actions')?.remove();
+  const acts = sc.querySelector('.ev-actions'); ev.appendChild(acts);
   ev.classList.remove('hidden', 'closing');
   hero = hero || new Hero();
   hero.attach(sc.querySelector('#heroCanvas'));
   try { hero.show(o, d, sky); } catch (e) { console.error(e); }
   hero.restart();
   countUp(sc);
-  sc.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeInfo(); };
-  sc.querySelector('[data-act=calibrate]').onclick = () => { closeInfo(); startCalibration(o); };
-  sc.querySelector('[data-act=close]').onclick = closeInfo;
+  acts.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeInfo(); };
+  acts.querySelector('[data-act=calibrate]').onclick = () => { closeInfo(); startCalibration(o); };
+  acts.querySelector('[data-act=close]').onclick = closeInfo;
   navigator.vibrate?.(15);
 }
 function closeInfo() {
