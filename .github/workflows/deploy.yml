@@ -49,8 +49,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: public/photos
-          key: photos-v1-${{ hashFiles('scripts/fetch-photos.mjs') }}
-          restore-keys: photos-v1-
+          key: photos-v2-${{ hashFiles('scripts/photo-picks.json') }}
+          restore-keys: photos-v2-
       - name: Fetch telescope photos (best effort)
         continue-on-error: true
         run: node scripts/fetch-photos.mjs

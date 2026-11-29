@@ -136,7 +136,7 @@ export function eventHTML(d, note, photo) {
     ${note ? `<p class="ev-note">${note}</p>` : ''}
     ${d.warn ? `<div class="warn">⚠️ ${esc(d.warn)}</div>` : ''}
     <div class="where-card"><div class="mini-compass"><i style="--az:${d.az}deg"></i><b style="--alt:${Math.max(-90, Math.min(90, d.alt))}"></b></div><div><div class="t-lb">Where to look</div><div class="where-txt">${esc(d.where)}</div><div class="t-n">${fmtNum(d.az, 0)}° ${compassPoint(d.az)} · altitude ${fmtNum(d.alt, 0)}°</div></div></div>
-    ${photo ? `<figure class="ev-photo"><img src="photos/${esc(photo.file)}" alt="${esc(photo.title || d.title)}" loading="lazy" onerror="this.parentNode.remove()"><figcaption>📷 ${esc(photo.title || '')}<span>Credit: ${esc(photo.credit || 'NASA')}</span></figcaption></figure>` : ''}
+    ${photo ? `<figure class="ev-photo"><img src="photos/${esc(photo.file)}" alt="${esc(photo.title || d.title)}" loading="lazy" onerror="this.parentNode.remove()"><figcaption>📷 A real telescope image of ${esc(d.title)}<span>${esc(photo.title || '')} · Credit: ${esc(photo.credit || 'NASA')}</span></figcaption></figure>` : ''}
     <div class="tiles">${tiles}</div>
     ${light}
     ${events ? `<div class="sect">Timeline</div><div class="events">${events}</div>` : ''}
