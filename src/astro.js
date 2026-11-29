@@ -60,7 +60,7 @@ export class Sky {
       const o = {
         id: 's' + i, kind: 'star', idx: i, name: name || s[I.bayer] || (s[I.hip] ? 'HIP ' + s[I.hip] : 'Star'),
         proper: name, bayer: s[I.bayer], con: s[I.con], mag: s[I.mag], bv: s[I.ci], ly: s[I.ly], spect: s[I.spect],
-        hip: s[I.hip], lum: s[I.lum], ra, dec, dir: [0, 0, 1], alt: 0, az: 0,
+        hip: s[I.hip], lum: s[I.lum], ra, dec, pmra: s[I.pmra], pmdec: s[I.pmdec], dir: [0, 0, 1], alt: 0, az: 0,
       };
       this.stars.push(o);
       if (name || o.mag < 4.5 || o.bayer) this.add(o); // searchable/tappable set

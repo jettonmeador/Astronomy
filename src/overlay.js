@@ -60,7 +60,7 @@ export class Overlay {
     }
 
     // Labels (priority: target, bodies, satellites, stars, constellations)
-    if (mode !== 'off') {
+    if (mode !== 'off' && mode !== 'show') {
       const order = { sun: 0, moon: 0, planet: 1, sat: 2, star: 3, dso: 4, const: 5 };
       const list = this.labelSet(mode, camera).sort((a, b) => order[a.kind] - order[b.kind] || a.mag - b.mag);
       for (const o of list) {

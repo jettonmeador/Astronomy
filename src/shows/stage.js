@@ -1,0 +1,207 @@
+// Full-screen 3D "stages" used by shows: a real-distance star field (SpaceStage) and a Saturn system (SaturnStage).
+import * as THREE from 'three';
+import * as SH from '../shaders.js';
+import { bvToRGB, kelvinToRGB, clamp, D2R } from '../util.js';
+
+class BaseStage {
+  constructor(player) {
+    this.player = player;
+    const app = document.querySelector('#app'); const show = document.querySelector('#show');
+    this.wrap = document.createElement('div'); this.wrap.className = 'stage';
+    this.gl = document.createElement('canvas'); this.c2 = document.createElement('canvas');
+    this.wrap.append(this.gl, this.c2); app.insertBefore(this.wrap, show);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.gl, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setClearColor(0x000000, 0);
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(50, 1, 0.01, 5000);
+    this.ctx = this.c2.getContext('2d'); this.t = 0; this.labelA = 0;
+    requestAnimationFrame(() => this.wrap.classList.add('on'));
+    this.ready = Promise.resolve();
+  }
+  size() {
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    if (this.w !== w || this.h !== h) { this.renderer.setSize(w, h, false); this.c2.width = w * dpr; this.c2.height = h * dpr; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.w = w; this.h = h; this.dpr = dpr; }
+  }
+  proj(v) { const p = v.clone().project(this.camera); if (p.z > 1) return null; return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h }; }
+  tick(dt, paused) {
+    if (!paused) this.t += dt;
+    this.size(); this.update?.(dt, paused);
+    this.renderer.render(this.scene, this.camera);
+    const c = this.ctx; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, this.w, this.h);
+    this.draw2d?.(c);
+  }
+  fadeOut() { this.wrap.classList.remove('on'); }
+  dispose() {
+    this.wrap.classList.remove('on');
+    const w = this.wrap, r = this.renderer; setTimeout(() => { r.dispose(); r.forceContextLoss?.(); w.remove(); }, 900);
+    this.scene.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => m.dispose()); });
+  }
+  starfield(n = 1500, r = 1500) {
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const th = Math.random() * 6.283, ph = Math.acos(2 * Math.random() - 1); pos.set([r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)], i * 3); col.set(kelvinToRGB(3500 + Math.random() * 8000).map((x) => x * (0.4 + Math.random() * 0.6)), i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false }));
+  }
+  label(c, p, text, sub, color = '#fff', a = 1) {
+    if (!p || a <= 0) return; c.globalAlpha = a; c.font = '700 14px system-ui, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineJoin = 'round'; c.strokeText(text, p.x + 12, p.y - 8); c.fillStyle = color; c.fillText(text, p.x + 12, p.y - 8);
+    if (sub) { c.font = '600 12px system-ui, sans-serif'; c.strokeText(sub, p.x + 12, p.y + 8); c.fillStyle = '#ffd166'; c.fillText(sub, p.x + 12, p.y + 8); }
+    c.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stars at their real distances. Starts exactly where the sky view is looking, then swings around.
+export class SpaceStage extends BaseStage {
+  constructor(player, { stars, segs = [], highlight = [] }) {
+    super(player);
+    const sky = player.host.sky; this.stars = stars;
+    this.pts = stars.map((s) => { const e = player.eqjOf(s); return new THREE.Vector3(...e).multiplyScalar(s.ly || 100); });
+    const sprite = glowSprite();
+    const pos = new Float32Array(stars.length * 3), col = new Float32Array(stars.length * 3);
+    stars.forEach((s, i) => { pos.set(this.pts[i].toArray(), i * 3); col.set(bvToRGB(s.bv).slice(0, 3), i * 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 26, sizeAttenuation: false, map: sprite, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.scene.add(this.points);
+    const lp = []; for (const [a, b] of segs) { lp.push(...this.pts[stars.indexOf(a)].toArray(), ...this.pts[stars.indexOf(b)].toArray()); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    this.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x7cffc4, transparent: true, opacity: 0.85 })); this.scene.add(this.lines);
+    // sight lines from Earth
+    const sl = []; this.pts.forEach((p) => sl.push(0, 0, 0, ...p.toArray()));
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sl, 3));
+    this.sight = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0 })); this.scene.add(this.sight);
+    const sun = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), new THREE.PointsMaterial({ size: 22, sizeAttenuation: false, map: sprite, color: 0xffe08a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.scene.add(sun); this.scene.add(this.starfield(1200, 3000));
+    this.highlight = new Set(highlight);
+    // camera setup: from Earth toward the centroid, same orientation as the sky view
+    this.C = this.pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / this.pts.length);
+    const upE = sky.enuToEQJ([0, 0, 1]); this.up = new THREE.Vector3(...upE);
+    const dir = this.C.clone().normalize(); this.up.sub(dir.clone().multiplyScalar(this.up.dot(dir))).normalize();
+    this.camera.up.copy(this.up); this.camera.fov = player.view.fov; this.angle = 0; this.dist = 1; this.sightA = 0; this.updateCam();
+  }
+  updateCam() {
+    const rel = new THREE.Vector3().sub(this.C).multiplyScalar(this.dist); // from C toward Earth
+    rel.applyAxisAngle(this.up, this.angle * D2R);
+    this.camera.position.copy(this.C).add(rel); this.camera.up.copy(this.up); this.camera.lookAt(this.C); this.camera.updateProjectionMatrix();
+  }
+  orbit(deg, sec, { dist, fov } = {}) {
+    const a0 = this.angle, d0 = this.dist, f0 = this.camera.fov;
+    return this.player.tween(sec, (f) => { this.angle = a0 + (deg - a0) * f; if (dist) this.dist = d0 + (dist - d0) * f; if (fov) this.camera.fov = f0 + (fov - f0) * f; this.updateCam(); });
+  }
+  showLabels(on, sec = 0.8) { const a0 = this.labelA; return this.player.tween(sec, (f) => { this.labelA = a0 + ((on ? 1 : 0) - a0) * f; }); }
+  showSight(on, sec = 1) { const a0 = this.sightA; return this.player.tween(sec, (f) => { this.sightA = a0 + ((on ? 1 : 0) - a0) * f; this.sight.material.opacity = 0.35 * this.sightA; }); }
+  update() { this.points.material.size = 22 + Math.sin(this.t * 2) * 2; }
+  draw2d(c) {
+    if (this.labelA > 0) this.stars.forEach((s, i) => this.label(c, this.proj(this.pts[i]), s.proper || s.bayer, `${Math.round(s.ly)} light-years`, this.highlight.size && !this.highlight.has(s) ? '#ff9f80' : '#7cffc4', this.labelA));
+    if (this.sightA > 0) this.label(c, this.proj(new THREE.Vector3()), 'Earth (you)', '', '#ffe08a', this.sightA);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+export class SaturnStage extends BaseStage {
+  constructor(player) {
+    super(player);
+    this.scene.add(this.starfield());
+    const L = new THREE.Vector3(1, 0.25, 0.6).normalize(); this.L = L;
+    const mat = new THREE.ShaderMaterial({ vertexShader: SH.planetVert, fragmentShader: SH.planetFrag,
+      uniforms: { uSun: { value: L.clone() }, uType: { value: 2 }, uMap: { value: null }, uHasMap: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(0.95, 0.85, 0.6) } } });
+    this.ready = new Promise((res) => new THREE.TextureLoader().load('textures/saturn.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; mat.uniforms.uMap.value = t; mat.uniforms.uHasMap.value = 1; res(); }, undefined, () => res()));
+    this.tiltG = new THREE.Group(); this.scene.add(this.tiltG);
+    this.spinG = new THREE.Group(); this.tiltG.add(this.spinG);
+    this.planet = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), mat); this.planet.scale.set(1, 0.902, 1); this.spinG.add(this.planet); // Saturn is visibly flattened
+    const rg = new THREE.RingGeometry(1.24, 2.27, 256, 1); const pos = rg.attributes.position, uv = rg.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - 1.24) / 1.03, 0);
+    this.ringMat = new THREE.ShaderMaterial({ vertexShader: SH.ringVert, fragmentShader: SH.ringFrag, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      uniforms: { uSun: { value: L.clone() }, uPlanetPos: { value: new THREE.Vector3() }, uPlanetR: { value: 1 } } });
+    this.ring = new THREE.Mesh(rg, this.ringMat); this.ring.rotation.x = -Math.PI / 2; this.tiltG.add(this.ring);
+    // north-pole hexagon (drawn at ~78°N)
+    const hx = []; for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2, la = 78 * D2R; hx.push(new THREE.Vector3(Math.cos(la) * Math.cos(a), Math.sin(la) * 0.902, Math.cos(la) * Math.sin(a)).multiplyScalar(1.004)); }
+    this.hex = new THREE.Line(new THREE.BufferGeometry().setFromPoints(hx), new THREE.LineBasicMaterial({ color: 0x7cffc4, transparent: true, opacity: 0 })); this.spinG.add(this.hex);
+    // moons (distances compressed so they fit on screen)
+    this.titan = this.moon(0.11, 0xd9a35b, 7.5, 0.18); this.encel = this.moon(0.05, 0xffffff, 3.4, 0.9);
+    // Earth for scale (Saturn's equatorial radius is 9.45 Earth radii)
+    this.earth = new THREE.Mesh(new THREE.SphereGeometry(1 / 9.45, 48, 32), new THREE.ShaderMaterial({ vertexShader: SH.planetVert, uniforms: { uSun: { value: L.clone() } },
+      fragmentShader: `uniform vec3 uSun; varying vec3 vObjN; varying vec3 vN; varying vec3 vView; ${SH.NOISE}
+        void main(){ float land = smoothstep(0.5,0.56,fbm(vObjN*3.0)); float cl = smoothstep(0.55,0.75,fbm(vObjN*6.0+3.0));
+          vec3 c = mix(vec3(0.05,0.18,0.5), vec3(0.2,0.42,0.18), land); c = mix(c, vec3(1.0), cl*0.8);
+          float d = max(dot(normalize(vN), normalize(uSun)), 0.0); float rim = pow(1.0-max(dot(normalize(vN), vView),0.0), 2.5);
+          gl_FragColor = vec4(c*(0.08+d) + vec3(0.3,0.55,1.0)*rim*0.6, 1.0); }` }));
+    this.earth.visible = false; this.scene.add(this.earth);
+    // Cassini probe
+    this.probe = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite(), color: 0xfff2c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.probe.scale.setScalar(0.12); this.probe.visible = false; this.scene.add(this.probe);
+    this.trail = []; this.trailLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.6 })); this.scene.add(this.trailLine);
+    this.camDist = 400; this.camEl = 14; this.camAz = 0; this.tilt = 26.7; this.ringLabels = 0; this.moonLabels = 0; this.earthLabel = 0;
+    this.applyTilt(); this.placeCam();
+    this.enableDrag();
+  }
+  moon(r, color, orbit, speed) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), new THREE.MeshBasicMaterial({ color }));
+    m.userData = { orbit, speed, phase: Math.random() * 6.28 }; m.visible = false; this.tiltG.add(m); return m;
+  }
+  applyTilt() { this.tiltG.rotation.x = this.tilt * D2R; }
+  placeCam() {
+    const el = this.camEl * D2R, az = this.camAz * D2R;
+    this.camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(this.camDist);
+    this.camera.up.set(0, 1, 0); this.camera.lookAt(this.lookX || 0, 0, 0); this.camera.fov = 35; this.camera.updateProjectionMatrix();
+  }
+  to({ dist, el, az, tilt, lookX }, sec) {
+    const s = { d: this.camDist, e: this.camEl, a: this.camAz, t: this.tilt, x: this.lookX || 0 };
+    return this.player.tween(sec, (f) => {
+      if (dist != null) this.camDist = s.d * Math.pow(dist / s.d, f); // log zoom feels natural
+      if (el != null) this.camEl = s.e + (el - s.e) * f; if (az != null) this.camAz = s.a + (az - s.a) * f;
+      if (tilt != null) { this.tilt = s.t + (tilt - s.t) * f; this.applyTilt(); }
+      if (lookX != null) this.lookX = s.x + (lookX - s.x) * f;
+      this.placeCam();
+    });
+  }
+  fadeVal(key, v, sec) { const a = this[key]; return this.player.tween(sec, (f) => { this[key] = a + (v - a) * f; }); }
+  showEarth(on, sec = 1.5) { this.earth.visible = true; this.earth.position.set(2.9, 0, 0); return this.fadeVal('earthLabel', on ? 1 : 0, sec).then(() => { this.earth.visible = on; }); }
+  showMoons(on) { this.titan.visible = this.encel.visible = on; return this.fadeVal('moonLabels', on ? 1 : 0, 1); }
+  showHex(on, sec = 1) { return this.player.tween(sec, (f) => { this.hex.material.opacity = on ? f : 1 - f; }); }
+  async cassini(sec = 9) {
+    this.probe.visible = true; this.trail = [];
+    await this.player.tween(sec, (f) => {
+      // tight orbits threading the gap between the cloud tops and the inner ring, then the final plunge
+      const n = 3.2; const a = f * n * Math.PI * 2; const r = f < 0.85 ? 1.13 + 0.9 * Math.abs(Math.cos(a * 0.5)) : 1.13 * (1 - (f - 0.85) / 0.15) + 0.0;
+      const p = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.25 + (f < 0.85 ? 0 : 0.3 * (f - 0.85) / 0.15), Math.sin(a) * r * 0.97);
+      p.applyEuler(this.tiltG.rotation); this.probe.position.copy(p);
+      this.trail.push(p.clone()); if (this.trail.length > 160) this.trail.shift();
+      this.trailLine.geometry.setFromPoints(this.trail);
+      this.probe.visible = f < 0.995;
+    }, (t) => t);
+  }
+  enableDrag() {
+    const el = document.querySelector('#show'); let last = null;
+    this.onDown = (e) => { if (!this.dragOn || e.target.closest('.sh-bottom,.sh-top,.sh-prompt,.sh-quiz')) return; last = { x: e.clientX, y: e.clientY }; };
+    this.onMove = (e) => { if (!last) return; this.camAz -= (e.clientX - last.x) * 0.4; this.tilt = clamp(this.tilt + (e.clientY - last.y) * 0.25, -30, 30); this.applyTilt(); this.placeCam(); last = { x: e.clientX, y: e.clientY }; };
+    this.onUp = () => { last = null; };
+    el.addEventListener('pointerdown', this.onDown); el.addEventListener('pointermove', this.onMove); el.addEventListener('pointerup', this.onUp);
+  }
+  update(dt, paused) {
+    if (!paused) this.spinG.rotation.y += dt * 0.08;
+    for (const m of [this.titan, this.encel]) { if (!paused) m.userData.phase += dt * m.userData.speed * 0.4; const a = m.userData.phase; m.position.set(Math.cos(a) * m.userData.orbit, 0, Math.sin(a) * m.userData.orbit); }
+    this.ringMat.uniforms.uPlanetPos.value.set(0, 0, 0);
+  }
+  draw2d(c) {
+    if (this.ringLabels > 0) {
+      const at = (r) => { const v = new THREE.Vector3(r, 0, 0).applyEuler(this.tiltG.rotation); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0); return this.proj(v); };
+      [['C ring', 1.4], ['B ring', 1.75], ['Cassini Division', 1.985], ['A ring', 2.15]].forEach(([n, r], i) => {
+        const p = at(-r); if (!p) return; c.globalAlpha = this.ringLabels; c.strokeStyle = '#7cffc4'; c.lineWidth = 1.5;
+        const ty = p.y - 40 - i * 26; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x, ty); c.stroke();
+        c.font = '700 13px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(n, p.x, ty - 8); c.fillStyle = '#7cffc4'; c.fillText(n, p.x, ty - 8); c.globalAlpha = 1;
+      });
+    }
+    if (this.moonLabels > 0) { this.label(c, this.proj(this.titan.getWorldPosition(new THREE.Vector3())), 'Titan', 'bigger than Mercury', '#ffcf8a', this.moonLabels); this.label(c, this.proj(this.encel.getWorldPosition(new THREE.Vector3())), 'Enceladus', 'icy geysers', '#ffffff', this.moonLabels); }
+    if (this.earthLabel > 0.05 && this.earth.visible) this.label(c, this.proj(this.earth.position), 'Earth', 'to scale', '#6fd3ff', this.earthLabel);
+    if (this.probe.visible) this.label(c, this.proj(this.probe.position), 'Cassini', '', '#fff2c0', 1);
+  }
+  dispose() {
+    const el = document.querySelector('#show'); el.removeEventListener('pointerdown', this.onDown); el.removeEventListener('pointermove', this.onMove); el.removeEventListener('pointerup', this.onUp);
+    super.dispose();
+  }
+}
+
+function glowSprite() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,0.85)'); g.addColorStop(0.45, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}

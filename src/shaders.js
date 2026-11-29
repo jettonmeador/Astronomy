@@ -8,7 +8,7 @@ float fbm(vec3 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2
 
 export const starVert = /* glsl */`
 attribute float mag; attribute vec3 color;
-uniform float uScale; uniform float uLimit; uniform float uTime; uniform float uTwinkle; uniform float uDay;
+uniform float uScale; uniform float uLimit; uniform float uTime; uniform float uTwinkle; uniform float uDay; uniform float uDim;
 varying vec3 vColor; varying float vAlpha; varying float vSpike;
 void main(){
   vec4 mv = modelViewMatrix * vec4(position,1.0);
@@ -18,8 +18,8 @@ void main(){
   if (uTwinkle > 0.5) { float s = fract(sin(dot(position.xy, vec2(12.9898,78.233)))*43758.5453);
     float low = 1.0 - clamp(position.z/1000.0, 0.0, 1.0); // more twinkle near the horizon
     tw = 1.0 + (0.18 + 0.25*low) * sin(uTime*(3.0+s*5.0) + s*40.0); }
-  float size = clamp(1.6 + b*1.25, 0.0, 16.0) * uScale * tw;
-  vAlpha = clamp(0.25 + b*0.35, 0.0, 1.0) * (b < 0.0 ? 0.0 : 1.0) * (1.0 - uDay*0.35);
+  float size = clamp(1.6 + b*1.25, 0.0, 16.0) * uScale * tw * (1.0 - uDim*0.3);
+  vAlpha = clamp(0.25 + b*0.35, 0.0, 1.0) * (b < 0.0 ? 0.0 : 1.0) * (1.0 - uDay*0.35) * (1.0 - uDim*0.7);
   vSpike = smoothstep(4.5, 7.0, b) * uTwinkle;
   gl_PointSize = size * (1.0 + vSpike*1.6);
   vColor = color;

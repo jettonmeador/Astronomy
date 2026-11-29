@@ -36,7 +36,7 @@ export class SkyScene {
     geo.setAttribute('mag', new THREE.BufferAttribute(s.starMag, 1));
     this.starMat = new THREE.ShaderMaterial({
       vertexShader: SH.starVert, fragmentShader: SH.starFrag, transparent: true, depthTest: false, depthWrite: false,
-      uniforms: { uScale: { value: 1 }, uLimit: { value: 6.5 }, uTime: { value: 0 }, uTwinkle: { value: 1 }, uDay: { value: 0 } },
+      uniforms: { uScale: { value: 1 }, uLimit: { value: 6.5 }, uTime: { value: 0 }, uTwinkle: { value: 1 }, uDay: { value: 0 }, uDim: { value: 0 } },
     });
     this.stars = new THREE.Points(geo, this.starMat); this.stars.frustumCulled = false; this.stars.renderOrder = 1;
     this.scene.add(this.stars);
@@ -207,6 +207,14 @@ export class SkyScene {
 
   setMode(mode) { this.mode = mode; }
 
+  // Show support: hide individual catalog stars (e.g. while drawing them at past/future positions), dim the sky.
+  setStarHidden(idx, hide) {
+    const a = this.stars.geometry.attributes.mag; this.hiddenMag ||= new Map();
+    if (hide && !this.hiddenMag.has(idx)) { this.hiddenMag.set(idx, a.array[idx]); a.array[idx] = 99; }
+    else if (!hide && this.hiddenMag.has(idx)) { a.array[idx] = this.hiddenMag.get(idx); this.hiddenMag.delete(idx); }
+    a.needsUpdate = true;
+  }
+
   // px -> world size at distance r for current fov
   pxToWorld(px, r) { return 2 * r * Math.tan(this.camera.fov * D2R / 2) * px / this.h; }
 
@@ -221,12 +229,12 @@ export class SkyScene {
     this.starMat.uniforms.uTwinkle.value = heavy ? 1 : 0;
     this.starMat.uniforms.uScale.value = zoomScale * pr * (heavy ? 1.1 : 1.15);
     this.starMat.uniforms.uLimit.value = (heavy ? 6.5 : 5.2) + Math.log2(60 / this.camera.fov) * 0.8;
-    this.starMat.uniforms.uDay.value = day;
+    this.starMat.uniforms.uDay.value = this.forceNight ? 0 : day; this.starMat.uniforms.uDim.value = this.dim || 0;
     this.lines.visible = this.layers.constellations;
-    this.lineMat.opacity = heavy ? 0.45 : 0.3;
+    this.lineMat.opacity = (heavy ? 0.45 : 0.3) * (1 - (this.dim || 0));
     this.grid.visible = this.layers.grid;
     this.ecliptic.visible = this.layers.ecliptic && heavy;
-    this.ground.visible = heavy || opts.ground || this.planetarium; this.horizon.visible = true;
+    this.ground.visible = this.groundOverride ?? (heavy || opts.ground || this.planetarium); this.horizon.visible = true;
     this.dsoGroup.visible = heavy && this.layers.dso;
     for (const sp of this.dsoSprites) { const w = Math.max(this.pxToWorld(18, R_SKY), 2 * R_SKY * Math.tan(sp.userData.sizeDeg * D2R / 2)); sp.scale.setScalar(w); }
     this.satPoints.visible = this.layers.sats; this.trailGroup.visible = this.layers.sats && heavy;
