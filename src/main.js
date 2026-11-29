@@ -1,0 +1,461 @@
+import './style.css';
+import { Sky, PLANETS } from './astro.js';
+import { Satellites } from './sats.js';
+import { Attitude } from './sensors.js';
+import { SkyScene } from './scene3d.js';
+import { Overlay } from './overlay.js';
+import { infoHTML, icon, setConstellationNames, conName } from './info.js';
+import { takePhoto } from './photo.js';
+import { D2R, R2D, clamp, norm180, norm360, compassPoint, compassWord, fmtNum, fmtTime, esc, store, angleBetween, altAzToENU } from './util.js';
+
+const $ = (s) => document.querySelector(s);
+const app = $('#app'), video = $('#cam');
+
+const state = {
+  mode: store.get('mode', '3d'),
+  layers: Object.assign({ constellations: true, constNames: true, starNames: true, sats: true, dso: true, grid: false, ecliptic: true }, store.get('layers', {})),
+  fovLong: store.get('fovLong', 68),
+  zoom: 1,
+  darkness: store.get('darkness', 'suburban'),
+  night: store.get('night', false),
+  timeOffset: 0, timeSpeed: 1,
+  selected: null, target: null, found: false, calibrating: null,
+  camOn: false, started: false,
+  loc: store.get('loc', null),
+};
+
+let sky, sats, scene, overlay, attitude;
+const W = () => window.innerWidth, H = () => window.innerHeight;
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  const msg = $('#loadMsg'); msg.textContent = 'Loading star catalog…';
+  const get = (f) => fetch('data/' + f).then((r) => r.json());
+  const [stars, constellations, messier] = await Promise.all([get('stars.json'), get('constellations.json'), get('messier.json')]);
+  sky = new Sky({ stars, constellations, messier });
+  sky.darkness = state.darkness;
+  setConstellationNames(sky.constellations);
+  const loc = state.loc || guessLocation();
+  sky.setObserver(loc.lat, loc.lon, loc.elev || 0);
+  sky.update(now());
+  sats = new Satellites(sky);
+  attitude = new Attitude();
+  scene = new SkyScene($('#gl'), sky);
+  overlay = new Overlay($('#hud'), sky);
+  scene.layers = state.layers; overlay.labels = { stars: state.layers.starNames, constellations: state.layers.constNames };
+  scene.updatePositions();
+  updateDeclination();
+  setMode(state.mode);
+  if (state.night) app.classList.add('night');
+  msg.textContent = '';
+  sats.load().then(() => { lastSat = 0; }).catch(() => {});
+  bindUI();
+  requestAnimationFrame(loop);
+}
+
+function guessLocation() {
+  // Rough fallback from the time zone until GPS answers.
+  const off = -new Date().getTimezoneOffset() / 60;
+  return { lat: 35, lon: off * 15, guessed: true };
+}
+const now = () => new Date(Date.now() + state.timeOffset);
+
+// ---------------------------------------------------------------- start / permissions
+async function start(withCamera) {
+  const pOri = Attitude.requestPermission(); // must be called synchronously inside the tap on iOS
+  const pCam = withCamera ? startCamera() : Promise.resolve(false);
+  requestLocation();
+  $('#intro').classList.add('hidden');
+  state.started = true;
+  const okOri = await pOri;
+  attitude.start();
+  state.camOn = await pCam;
+  if (!state.camOn && withCamera) toast('Camera unavailable, showing the sky map instead.');
+  setTimeout(() => {
+    if (!attitude.hasSensors) { attitude.manualLocked = true; attitude.source = 'manual'; toast(okOri ? 'No motion sensors found. Drag to look around, pinch to zoom.' : 'Motion access was declined. Drag to look around.', 4000); }
+    else if (attitude.source === 'relative') toast('Your browser does not give a compass heading. Use 🎯 Align to line up the sky.', 5000);
+  }, 1500);
+}
+
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    video.srcObject = stream; await video.play().catch(() => {});
+    video.classList.add('on'); $('#skybg').style.opacity = 0;
+    return true;
+  } catch { return false; }
+}
+
+function requestLocation() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((p) => {
+    const loc = { lat: p.coords.latitude, lon: p.coords.longitude, elev: p.coords.altitude || 0 };
+    state.loc = loc; store.set('loc', loc); sky.setObserver(loc.lat, loc.lon, loc.elev); updateDeclination(); forceUpdate();
+  }, () => { if (!state.loc) toast('Location not shared. Set it in ⚙️ Settings for accurate positions.', 5000); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 600000 });
+}
+
+async function updateDeclination() {
+  try {
+    const geomag = (await import('geomagnetism')).default;
+    attitude.declination = geomag.model(new Date()).point([sky.lat, sky.lon]).decl;
+  } catch { attitude.declination = 0; }
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now(), lastSky = 0, lastSat = 0, lastTrail = 0, lastHud = 0, lastSimTime = Date.now();
+function forceUpdate() { lastSky = 0; lastSat = 0; lastTrail = 0; }
+
+function cameraFov() {
+  // Vertical field of view of the screen, from the camera's long-side FOV and the object-fit: cover crop.
+  const w = W(), h = H();
+  const vw = video.videoWidth || (w > h ? 4 : 3), vh = video.videoHeight || (w > h ? 3 : 4);
+  const k = Math.tan(state.fovLong * D2R / 2) / (Math.max(vw, vh) / 2);
+  const s = Math.max(w / vw, h / vh);
+  const fov = 2 * Math.atan((h / 2) / s * k / state.zoom) * R2D;
+  return clamp(fov, 1, 120);
+}
+
+function loop(t) {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (state.timeSpeed !== 1) state.timeOffset += dt * 1000 * (state.timeSpeed - 1);
+  const date = now();
+  const fast = state.timeSpeed !== 1;
+  if (t - lastSky > (fast ? 100 : 1000)) { sky.update(date); scene.updatePositions(); lastSky = t; if (!state.camOn) paintSkyBg(); }
+  if (sats.list.length && state.layers.sats && t - lastSat > (fast ? 100 : 250)) {
+    sats.update(date); lastSat = t;
+    let trails = null;
+    if (state.mode === '3d' && t - lastTrail > 4000) {
+      lastTrail = t;
+      trails = sats.list.filter((o) => o.alt > 0 && (o.famous || o.visible || o.id === state.selected?.id || o.id === state.target?.id)).slice(0, 12).map((o) => ({ pts: sats.track(o, date) }));
+    }
+    scene.updateSats(sats.list, state.selected?.id, trails);
+  }
+  attitude.tick(dt);
+  const w = W(), h = H(), dpr = Math.min(window.devicePixelRatio || 1, state.mode === '3d' ? 2 : 1.5);
+  scene.setView(attitude.q, cameraFov(), w, h, dpr);
+  if (state.mode !== 'off') scene.render(dt);
+  overlay.resize(w, h, Math.min(window.devicePixelRatio || 1, 2));
+  overlay.draw(scene.camera, state.mode, { dt, selected: state.selected, target: state.target, calibrating: state.calibrating, layers: state.layers, selectedId: state.selected?.id });
+  if (t - lastHud > 200) { lastHud = t; updateHud(); }
+  video.style.transform = state.zoom !== 1 ? `scale(${state.zoom})` : '';
+  requestAnimationFrame(loop);
+}
+
+function paintSkyBg() {
+  const s = sky.sunAlt; let stops;
+  if (s > 5) stops = [[0, '#2a6fd6'], [1, '#9cc8f5']];
+  else if (s > -6) stops = [[0, '#1b2d6b'], [0.7, '#c2577a'], [1, '#ffb56b']];
+  else if (s > -12) stops = [[0, '#060c2a'], [1, '#283a7a']];
+  else stops = [[0, '#01020a'], [1, '#0a1233']];
+  state.skyBg = stops;
+  $('#skybg').style.background = `linear-gradient(${stops.map(([p, c]) => `${c} ${p * 100}%`).join(',')})`;
+}
+
+function updateHud() {
+  const date = now();
+  $('#clockTxt').textContent = fmtTime(date) + (Math.abs(state.timeOffset) > 60e3 ? ' ' + date.toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
+  $('#liveDot').classList.toggle('past', Math.abs(state.timeOffset) > 60e3 || state.timeSpeed !== 1);
+  $('#skyState').textContent = { day: 'Day', 'civil twilight': 'Twilight', 'nautical twilight': 'Twilight', 'astronomical twilight': 'Dusk/dawn', night: 'Night' }[sky.skyState()];
+  const v = attitude.viewAltAz();
+  $('#heading').textContent = `${compassPoint(v.az)} ${fmtNum(v.az, 0)}° · ${v.alt >= 0 ? '↑' : '↓'}${fmtNum(Math.abs(v.alt), 0)}°` + (state.zoom > 1.05 ? ` · ${fmtNum(state.zoom, 1)}×` : '');
+  if (state.target) updateGuide(v);
+  if (state.calibrating) {
+    const o = state.calibrating;
+    $('#calibHint').textContent = `Put ${o.name} in the yellow circle (it's ${fmtNum(o.alt, 0)}° up, ${compassWord(o.az)}), then tap Lock.`;
+  }
+}
+
+function updateGuide(v) {
+  const o = state.target;
+  const sep = angleBetween(attitude.forward().toArray(), o.dir);
+  const dAz = norm180(o.az - v.az), dAlt = o.alt - v.alt;
+  const fovH = scene.camera.fov * scene.camera.aspect;
+  let hint;
+  if (sep < Math.max(3, scene.camera.fov * 0.08)) {
+    hint = o.alt < 0 ? `It's right there, ${fmtNum(-o.alt, 0)}° below the horizon (behind the ground).` : 'Right in the middle of your view!';
+    if (!state.found) { state.found = true; navigator.vibrate?.([60, 40, 90]); $('#guide').classList.add('found'); $('#guideIcon').textContent = '🎉'; }
+  } else {
+    if (state.found && sep > 8) { state.found = false; $('#guide').classList.remove('found'); $('#guideIcon').textContent = '🧭'; }
+    const parts = [];
+    if (Math.abs(dAz) > Math.min(4, fovH * 0.1)) parts.push(`turn ${dAz > 0 ? 'right' : 'left'} ${fmtNum(Math.abs(dAz), 0)}°`);
+    if (Math.abs(dAlt) > 3) parts.push(`tilt ${dAlt > 0 ? 'up' : 'down'} ${fmtNum(Math.abs(dAlt), 0)}°`);
+    hint = parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : 'Almost there…';
+    if (o.alt < 0) hint += ' · it is below the horizon now';
+  }
+  $('#guideName').textContent = (state.found ? 'Found ' : 'Finding ') + o.name;
+  $('#guideHint').textContent = hint;
+}
+
+// ---------------------------------------------------------------- interactions
+function setMode(m) {
+  state.mode = m; store.set('mode', m); scene.setMode(m);
+  app.classList.remove('mode-off', 'mode-lite', 'mode-3d'); app.classList.add('mode-' + m);
+  document.querySelectorAll('#modeSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-checked', b.dataset.mode === m); });
+}
+
+function identify(x, y) {
+  const cam = scene.camera; let best = null, bestScore = 1e9;
+  const R = 46;
+  const consider = (o) => {
+    const p = overlay.project(cam, o.dir); if (!p.on) return;
+    const d = Math.hypot(p.x - x, p.y - y); if (d > R + 20) return;
+    let bonus = 0;
+    if (o.kind === 'sun' || o.kind === 'moon') bonus = 30; else if (o.kind === 'planet') bonus = 26;
+    else if (o.kind === 'sat') bonus = (o.famous ? 18 : 6) * (state.layers.sats ? 1 : -5);
+    else if (o.kind === 'star') bonus = (4.5 - o.mag) * 4 + (o.proper ? 6 : 0);
+    else if (o.kind === 'dso') bonus = state.mode === '3d' ? 4 - o.mag * 0.5 : -20;
+    else return;
+    if (o.alt < 0) bonus -= 12;
+    const score = d - bonus;
+    if (d < R && score < bestScore) { bestScore = score; best = o; }
+  };
+  for (const o of sky.objects) consider(o);
+  if (best) return showInfo(best);
+  // Nothing bright: tell them which constellation they're pointing at.
+  const dir = new (scene.camera.position.constructor)((x / W()) * 2 - 1, -(y / H()) * 2 + 1, 0.5).unproject(cam).normalize().toArray();
+  const con = sky.constellationAt(dir);
+  const c = sky.constellations.find((k) => k.abbr === con.symbol);
+  if (c) showInfo(c, `You tapped an empty patch of sky inside <b>${esc(c.name)}</b>.`);
+}
+
+function showInfo(o, note) {
+  state.selected = o;
+  const body = $('#sheet .sheet-body');
+  body.innerHTML = (note ? `<p class="muted" style="margin:4px 40px 0 0">${note}</p>` : '') + infoHTML(o, sky, sats);
+  openSheet();
+  body.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeSheet(); };
+  body.querySelector('[data-act=calibrate]').onclick = () => { closeSheet(); startCalibration(o); };
+}
+
+function openSheet() { $('#sheet').classList.remove('hidden'); $('#sheet').scrollTop = 0; }
+function closeSheet() { $('#sheet').classList.add('hidden'); state.selected = state.target === state.selected ? state.selected : null; }
+
+function setTarget(o) {
+  state.target = o; state.found = false; $('#guide').classList.remove('hidden', 'found'); $('#guideIcon').textContent = '🧭';
+  if (o.kind === 'sun') toast('☀️ Never look straight at the Sun.', 3500);
+  lastTrail = 0;
+}
+
+// ---------------------------------------------------------------- search
+const CATS = [['all', 'All'], ['planet', 'Planets'], ['star', 'Stars'], ['const', 'Constellations'], ['sat', 'Satellites'], ['dso', 'Deep sky']];
+let searchCat = 'all';
+function openSearch() {
+  const body = $('#sheet .sheet-body');
+  body.innerHTML = `<input class="search-input" id="q" placeholder="Search planets, stars, ISS, Orion…" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <div class="chips">${CATS.map(([k, l]) => `<button data-cat="${k}" class="${k === searchCat ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="results" id="results"></div>`;
+  openSheet();
+  const q = body.querySelector('#q');
+  q.oninput = () => renderResults(q.value);
+  body.querySelectorAll('.chips button').forEach((b) => b.onclick = () => { searchCat = b.dataset.cat; body.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('on', x === b)); renderResults(q.value); });
+  renderResults('');
+  setTimeout(() => q.focus(), 250);
+}
+
+const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function names(o) { return [o.name, o.proper, o.bayer, o.mid, o.desig, o.alt_name, o.rawName, o.longName, o.abbr, o.hip ? 'hip ' + o.hip : '', o.norad ? String(o.norad) : ''].filter(Boolean).map(norm); }
+const catOf = (o) => (o.kind === 'sun' || o.kind === 'moon' ? 'planet' : o.kind);
+
+function renderResults(qs) {
+  const q = norm(qs.trim()); const el = $('#results'); if (!el) return;
+  const inCat = (o) => searchCat === 'all' || catOf(o) === searchCat;
+  let groups = [];
+  if (!q) {
+    const up = (o) => o.alt > 0;
+    const solar = ['Moon', ...PLANETS, 'Sun'].map((n) => sky.byId.get(n));
+    const highlights = [
+      ...solar.filter((o) => up(o) && o.kind !== 'sun' && sky.nakedEye(o).visible),
+      ...sats.list.filter((o) => o.famous && up(o)), ...sats.list.filter((o) => o.visible && !o.famous).slice(0, 5),
+      ...sky.stars.filter((s) => s.proper && up(s) && s.mag < 1.3 && sky.nakedEye(s).visible).slice(0, 6),
+    ].filter(inCat);
+    if (highlights.length) groups.push(['Visible right now', highlights]);
+    const browse = searchCat === 'all' ? [...solar, ...sats.list.filter((o) => o.famous), ...['M31', 'M42', 'M45', 'M13'].map((id) => sky.byId.get(id))]
+      : searchCat === 'planet' ? solar : searchCat === 'star' ? sky.stars.filter((s) => s.proper).slice(0, 60)
+      : searchCat === 'const' ? [...sky.constellations].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+      : searchCat === 'sat' ? [...sats.list].sort((a, b) => (b.famous - a.famous) || (b.alt > 0) - (a.alt > 0) || b.alt - a.alt).slice(0, 80)
+      : sky.objects.filter((o) => o.kind === 'dso');
+    groups.push([searchCat === 'all' ? 'Popular' : CATS.find((c) => c[0] === searchCat)[1], browse.filter(Boolean)]);
+    if (!sats.list.length && (searchCat === 'sat' || searchCat === 'all')) groups.push([sats.status, []]);
+  } else {
+    const hits = [];
+    for (const o of sky.objects) {
+      if (!inCat(o)) continue;
+      const ns = names(o); let sc = 99;
+      for (const n of ns) { if (n === q) sc = Math.min(sc, 0); else if (n.startsWith(q)) sc = Math.min(sc, 1); else if (n.includes(' ' + q) || n.includes('(' + q)) sc = Math.min(sc, 2); else if (q.length > 2 && n.includes(q)) sc = Math.min(sc, 3); }
+      if (sc < 99) hits.push([sc, o]);
+    }
+    const pri = { sun: 0, moon: 0, planet: 0, sat: 1, const: 2, star: 3, dso: 3 };
+    hits.sort((a, b) => a[0] - b[0] || pri[a[1].kind] - pri[b[1].kind] || (b[1].famous ? 1 : 0) - (a[1].famous ? 1 : 0) || a[1].mag - b[1].mag);
+    groups.push([hits.length ? 'Results' : 'No matches', hits.slice(0, 60).map((h) => h[1])]);
+  }
+  el.innerHTML = groups.map(([title, list]) => `<h4>${esc(title)}</h4>` + list.map((o) => {
+    const up = o.alt > 0;
+    const sub = o.kind === 'star' ? `Star · ${conName(o.con)} · mag ${fmtNum(o.mag, 1)}` : o.kind === 'const' ? 'Constellation' : o.kind === 'sat' ? `Satellite · ${o.group}` : o.kind === 'dso' ? `${o.type} · ${o.mid}` : o.kind === 'planet' ? `Planet · mag ${fmtNum(o.mag, 1)}` : o.kind === 'moon' ? 'Moon' : 'Star';
+    return `<button class="res" data-id="${esc(o.id)}"><span class="ic">${icon(o)}</span><span class="grow"><div class="nm">${esc(o.kind === 'sat' ? o.longName : o.name)}</div><div class="ds">${esc(sub)}</div></span>${up ? `<span class="up">↑ ${fmtNum(o.alt, 0)}° ${compassPoint(o.az)}</span>` : '<span class="down">below horizon</span>'}</button>`;
+  }).join('')).join('');
+  el.querySelectorAll('.res').forEach((b) => b.onclick = () => { const o = sky.byId.get(b.dataset.id); if (!o) return; setTarget(o); state.selected = o; closeSheet(); });
+}
+
+// ---------------------------------------------------------------- calibration
+function calibrationCandidates() {
+  const list = [sky.byId.get('Moon'), ...PLANETS.map((n) => sky.byId.get(n)), ...sky.stars.filter((s) => s.proper && s.mag < 1.6)];
+  return list.filter((o) => o.alt > 3 && sky.nakedEye(o).visible).sort((a, b) => a.mag - b.mag);
+}
+function openCalibrate() {
+  const cands = calibrationCandidates();
+  const body = $('#sheet .sheet-body');
+  const src = { absolute: 'Compass (absolute orientation)', ios: 'iOS compass', relative: 'Gyro only, no compass', manual: 'Manual (drag to look)', none: 'Not started' }[attitude.source];
+  body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎯</div><div><h2>Align the sky</h2><div class="sub">Phone compasses can be off by 5–20°. A quick alignment makes everything line up.</div></div></div>
+    <h3>1 · Pick something you can see</h3>
+    <div class="cal-list">${cands.length ? cands.slice(0, 6).map((o) => `<button class="res" data-id="${o.id}"><span class="ic">${icon(o)}</span><span class="grow"><div class="nm">${esc(o.name)}</div><div class="ds">${fmtNum(o.alt, 0)}° up, ${compassWord(o.az)}</div></span><span class="up">Use</span></button>`).join('') : '<p>Nothing bright is up right now. Use the nudge buttons below, or point at a known landmark direction.</p>'}</div>
+    <h3>2 · Or nudge by hand</h3>
+    <div class="inline"><button class="btn" data-n="-5">⟲ 5°</button><button class="btn" data-n="-1">⟲ 1°</button><button class="btn" data-n="1">1° ⟳</button><button class="btn" data-n="5">5° ⟳</button></div>
+    <h3>Status</h3>
+    <p>Sensor: ${src}. Magnetic declination here: ${fmtNum(attitude.declination, 1)}° (corrected automatically). Your alignment offset: ${fmtNum(attitude.userOffset, 1)}°.</p>
+    <p>Tip: if things drift, wave your phone in a figure-8 to recalibrate its compass, and keep away from metal and magnets (cases with magnets matter!).</p>
+    <button class="btn" id="calReset">Reset alignment</button></div>`;
+  openSheet();
+  body.querySelectorAll('.cal-list .res').forEach((b) => b.onclick = () => { closeSheet(); startCalibration(sky.byId.get(b.dataset.id)); });
+  body.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { attitude.nudge(+b.dataset.n); attitude.handleRefresh?.(); toast(`Offset ${fmtNum(attitude.userOffset, 0)}°`, 900); });
+  body.querySelector('#calReset').onclick = () => { attitude.resetCalibration(); toast('Alignment reset'); };
+}
+function startCalibration(o) {
+  if (o.kind === 'sun') { toast('☀️ Please don’t aim at the Sun. Pick the Moon, a planet or a bright star.', 4000); return; }
+  state.calibrating = o; $('#calib').classList.remove('hidden'); $('#calibTitle').textContent = `Align on ${o.name}`;
+}
+function lockCalibration() {
+  const o = state.calibrating; if (!o) return;
+  if (attitude.source === 'manual') { attitude.setManual(o.az, o.alt); }
+  else { const d = attitude.calibrateTo(o.az); toast(`Aligned! Corrected by ${fmtNum(d, 1)}°.`); }
+  state.calibrating = null; $('#calib').classList.add('hidden'); navigator.vibrate?.(40);
+}
+
+// ---------------------------------------------------------------- settings & time
+function openSettings() {
+  const L = state.layers; const loc = state.loc || { lat: sky.lat, lon: sky.lon };
+  const tog = (k, label) => `<label class="toggle"><span>${label}</span><input type="checkbox" data-l="${k}" ${L[k] ? 'checked' : ''}></label>`;
+  const body = $('#sheet .sheet-body');
+  body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">⚙️</div><div><h2>Settings</h2><div class="sub">SkyLens AR</div></div></div>
+    <h3>Show</h3>${tog('constellations', 'Constellation lines')}${tog('constNames', 'Constellation names')}${tog('starNames', 'Star names')}${tog('sats', 'Satellites')}${tog('dso', 'Galaxies & nebulae (3D)')}${tog('ecliptic', 'Ecliptic, the planets’ path (3D)')}${tog('grid', 'Altitude/azimuth grid')}
+    <label class="toggle"><span>Red night-vision mode</span><input type="checkbox" id="nightT" ${state.night ? 'checked' : ''}></label>
+    <h3>Your sky</h3>
+    <div class="toggle"><span>Sky darkness</span><select id="dark"><option value="city">City</option><option value="suburban">Suburbs</option><option value="dark">Dark countryside</option></select></div>
+    <p>Used to decide what you can actually see with your eyes.</p>
+    <h3>Location</h3>
+    <div class="inline">Lat <input type="number" id="lat" step="0.01" value="${fmtNum(loc.lat, 3).replace(/,/g, '')}" style="width:100px"> Lon <input type="number" id="lon" step="0.01" value="${fmtNum(loc.lon, 3).replace(/,/g, '')}" style="width:100px"></div>
+    <div class="inline" style="margin-top:8px"><button class="btn sm" id="setLoc">Save location</button><button class="btn sm" id="gps">📍 Use GPS</button></div>
+    ${state.loc ? '' : '<p>⚠️ Location not set, using a rough guess from your time zone.</p>'}
+    <h3>Camera field of view</h3>
+    <input type="range" id="fov" min="40" max="110" step="1" value="${state.fovLong}"><p>Now ${state.fovLong}° (long side). If labels drift apart from real stars toward the screen edges, adjust this until they match. Most main phone cameras are 65–75°.</p>
+    <h3>About</h3>
+    <p>Planet, Sun and Moon positions: astronomy-engine (accurate to about 1 arcminute). Stars: HYG Database v4.1 (CC BY-SA 4.0), corrected for proper motion, precession, nutation and refraction. Satellites: CelesTrak orbital elements with SGP4. Magnetic declination: NOAA World Magnetic Model 2025. Constellation lines: d3-celestial. Planet textures (when available): Solar System Scope (CC BY 4.0). Moon texture via three.js examples.</p></div>`;
+  openSheet();
+  body.querySelector('#dark').value = state.darkness;
+  body.querySelectorAll('[data-l]').forEach((c) => c.onchange = () => { L[c.dataset.l] = c.checked; store.set('layers', L); overlay.labels = { stars: L.starNames, constellations: L.constNames }; });
+  body.querySelector('#nightT').onchange = (e) => { state.night = e.target.checked; store.set('night', state.night); app.classList.toggle('night', state.night); };
+  body.querySelector('#dark').onchange = (e) => { state.darkness = sky.darkness = e.target.value; store.set('darkness', state.darkness); };
+  body.querySelector('#fov').oninput = (e) => { state.fovLong = +e.target.value; store.set('fovLong', state.fovLong); e.target.nextElementSibling.firstChild.textContent = `Now ${state.fovLong}° (long side). `; };
+  body.querySelector('#setLoc').onclick = () => { const lat = parseFloat(body.querySelector('#lat').value), lon = parseFloat(body.querySelector('#lon').value); if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { state.loc = { lat, lon, elev: 0 }; store.set('loc', state.loc); sky.setObserver(lat, lon, 0); updateDeclination(); forceUpdate(); toast('Location saved'); } };
+  body.querySelector('#gps').onclick = () => { requestLocation(); toast('Asking for GPS…'); };
+}
+
+function openTime() {
+  const body = $('#sheet .sheet-body');
+  const hrs = state.timeOffset / 3600e3;
+  body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🕒</div><div><h2>Time travel</h2><div class="sub">See the sky at any time</div></div></div>
+    <input type="range" id="tslider" min="-24" max="24" step="0.1666" value="${clamp(hrs, -24, 24)}">
+    <p id="tlabel"></p>
+    <div class="inline"><button class="btn" data-h="-1">−1 h</button><button class="btn" data-h="1">+1 h</button><button class="btn" data-h="24">+1 day</button><button class="btn" data-h="168">+1 week</button></div>
+    <div class="inline" style="margin-top:10px"><button class="btn ${state.timeSpeed !== 1 ? 'primary' : ''}" id="tlapse">${state.timeSpeed !== 1 ? '⏸ Stop time-lapse' : '⏩ Time-lapse (1 h per 6 s)'}</button><button class="btn primary" id="tnow">Back to now</button></div>
+    <p>Pick a date: <input type="datetime-local" id="tdate"></p></div>`;
+  openSheet();
+  const lbl = () => { body.querySelector('#tlabel').textContent = now().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  lbl();
+  body.querySelector('#tslider').oninput = (e) => { state.timeOffset = +e.target.value * 3600e3; forceUpdate(); lbl(); };
+  body.querySelectorAll('[data-h]').forEach((b) => b.onclick = () => { state.timeOffset += +b.dataset.h * 3600e3; forceUpdate(); lbl(); });
+  body.querySelector('#tnow').onclick = () => { state.timeOffset = 0; state.timeSpeed = 1; forceUpdate(); closeSheet(); };
+  body.querySelector('#tlapse').onclick = () => { state.timeSpeed = state.timeSpeed === 1 ? 600 : 1; openTime(); };
+  body.querySelector('#tdate').onchange = (e) => { const d = new Date(e.target.value); if (!isNaN(d)) { state.timeOffset = d - Date.now(); forceUpdate(); lbl(); } };
+}
+
+// ---------------------------------------------------------------- photo
+async function shoot() {
+  $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go');
+  try {
+    const res = await takePhoto({ video, camOn: state.camOn, scene, overlay, sky, w: W(), h: H(), skyBg: state.skyBg || [[0, '#01020a'], [1, '#0a1233']],
+      view: { zoom: state.zoom, altAz: attitude.viewAltAz(), forward: attitude.forward().toArray() } });
+    if (state.lastPhotoUrl) URL.revokeObjectURL(state.lastPhotoUrl);
+    state.lastPhotoUrl = res.url; state.lastPhotoBlob = res.blob;
+    $('#photoImg').src = res.url; $('#photoSave').href = res.url;
+    $('#photoSave').download = `skylens-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.jpg`;
+    $('#photoView').classList.remove('hidden');
+  } catch (e) { console.error(e); toast('Could not take the photo: ' + e.message); }
+}
+async function sharePhoto() {
+  const file = new File([state.lastPhotoBlob], 'skylens.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'My sky, labeled by SkyLens AR' }); } catch { /* cancelled */ } }
+  else $('#photoSave').click();
+}
+
+// ---------------------------------------------------------------- gestures
+function bindGestures() {
+  const el = $('#hud'); const pts = new Map(); let downAt = null, moved = 0, pinch0 = null;
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), z: state.zoom }; } });
+  el.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()]; setZoom(pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d); return; }
+    if (pts.size === 1 && (attitude.source === 'manual' || !attitude.hasSensors)) {
+      const degPerPx = scene.camera.fov / H();
+      if (attitude.source !== 'manual') { const v = attitude.viewAltAz(); attitude.manual = { az: v.az, alt: v.alt }; attitude.manualLocked = true; }
+      attitude.setManual(attitude.manual.az - dx * degPerPx, attitude.manual.alt + dy * degPerPx);
+    }
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId); if (pts.size < 2) pinch0 = null;
+    if (pts.size === 0 && downAt && moved < 12 && performance.now() - downAt.t < 600) identify(e.clientX, e.clientY);
+    if (pts.size === 0) downAt = null;
+  };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); downAt = null; });
+  el.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(state.zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  window.addEventListener('keydown', (e) => {
+    if (!state.started || attitude.source !== 'manual' || e.target.tagName === 'INPUT') return;
+    const s = 3; const m = attitude.manual;
+    if (e.key === 'ArrowLeft') attitude.setManual(m.az - s, m.alt); if (e.key === 'ArrowRight') attitude.setManual(m.az + s, m.alt);
+    if (e.key === 'ArrowUp') attitude.setManual(m.az, m.alt + s); if (e.key === 'ArrowDown') attitude.setManual(m.az, m.alt - s);
+  });
+}
+function setZoom(z) { state.zoom = clamp(z, 1, 10); }
+
+// ---------------------------------------------------------------- misc UI
+let toastTimer;
+function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms); }
+
+function bindUI() {
+  $('#startBtn').onclick = () => start(true);
+  $('#startNoCam').onclick = () => start(false);
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+  $('#searchBtn').onclick = openSearch;
+  $('#settingsBtn').onclick = openSettings;
+  $('#clockBtn').onclick = openTime;
+  $('#calibBtn').onclick = openCalibrate;
+  $('#shutterBtn').onclick = shoot;
+  $('#sheet .sheet-close').onclick = closeSheet;
+  $('#guideClose').onclick = () => { state.target = null; $('#guide').classList.add('hidden'); };
+  $('#guideInfo').onclick = () => state.target && showInfo(state.target);
+  $('#calibLock').onclick = lockCalibration;
+  $('#calibCancel').onclick = () => { state.calibrating = null; $('#calib').classList.add('hidden'); };
+  $('#photoClose').onclick = () => $('#photoView').classList.add('hidden');
+  $('#photoShare').onclick = sharePhoto;
+  bindGestures();
+  // swipe the sheet down to close
+  let sy = null; const sh = $('#sheet');
+  sh.addEventListener('touchstart', (e) => { sy = sh.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  sh.addEventListener('touchmove', (e) => { if (sy != null && e.touches[0].clientY - sy > 90) { closeSheet(); sy = null; } }, { passive: true });
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+boot().catch((e) => { console.error(e); $('#loadMsg').textContent = 'Failed to load: ' + e.message; });
+
+// Debug/testing hook
+window.__sky = { get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime };
