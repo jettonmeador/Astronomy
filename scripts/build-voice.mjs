@@ -14,7 +14,8 @@ const model = process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2';
 
 function extract() {
   const lines = new Map();
-  const re = /\b(?:say|sayWhile)\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
+  // Narration plus quiz questions and explanations.
+  const re = /(?:\b(?:say|sayWhile)\(\s*|\b(?:q|explain):\s*)(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
   for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.js'))) {
     const src = fs.readFileSync(path.join(DIR, f), 'utf8');
     for (const m of src.matchAll(re)) {
@@ -57,4 +58,8 @@ else {
 // Remove clips for lines that no longer exist
 for (const f of fs.readdirSync(OUT)) if (f.endsWith('.mp3') && !lines.has(f.slice(0, -4))) fs.unlinkSync(path.join(OUT, f));
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest));
+// Lines per show, in script order, so the app can preload just the show being watched.
+const shows = {};
+for (const [id, l] of lines) if (manifest[id]) (shows[l.file.replace(/\.js$/, '')] ||= []).push(id);
+fs.writeFileSync(path.join(OUT, 'shows.json'), JSON.stringify(shows));
 console.log(`manifest: ${Object.keys(manifest).length} clips`);

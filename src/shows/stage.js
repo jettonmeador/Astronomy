@@ -19,12 +19,20 @@ class BaseStage {
   }
   size() {
     const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-    if (this.w !== w || this.h !== h) { this.renderer.setSize(w, h, false); this.c2.width = w * dpr; this.c2.height = h * dpr; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fitFov?.(); this.w = w; this.h = h; this.dpr = dpr; }
+    if (this.w !== w || this.h !== h) { this.renderer.setSize(w, h, false); this.c2.width = w * dpr; this.c2.height = h * dpr; this.camera.aspect = w / h; this.framedAt = 0; this.viewShift = null; this.camera.updateProjectionMatrix(); this.fitFov?.(); this.w = w; this.h = h; this.dpr = dpr; }
+  }
+  // Center the 3D action in the open space between the top bar and the caption panel.
+  frame() {
+    const now = performance.now(); if (now - (this.framedAt || 0) < 400) return; this.framedAt = now;
+    const top = document.querySelector('#show .sh-top')?.getBoundingClientRect().bottom || 0;
+    const bot = document.querySelector('#show .sh-bottom')?.getBoundingClientRect().top || this.h;
+    const d = Math.round(this.h / 2 - (top + bot) / 2);
+    if (d !== this.viewShift) { this.viewShift = d; this.camera.setViewOffset(this.w, this.h, 0, d, this.w, this.h); this.camera.updateProjectionMatrix(); }
   }
   proj(v) { const p = v.clone().project(this.camera); if (p.z > 1) return null; return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h }; }
   tick(dt, paused) {
     if (!paused) this.t += dt;
-    this.size(); this.update?.(dt, paused);
+    this.size(); this.frame(); this.update?.(dt, paused);
     this.renderer.render(this.scene, this.camera);
     const c = this.ctx; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, this.w, this.h);
     this.draw2d?.(c);
@@ -83,7 +91,7 @@ export class SpaceStage extends BaseStage {
   updateCam() {
     const rel = new THREE.Vector3().sub(this.C).multiplyScalar(this.dist); // from C toward Earth
     rel.applyAxisAngle(this.up, this.angle * D2R);
-    this.camera.position.copy(this.C).add(rel); this.camera.up.copy(this.up); this.camera.lookAt(this.C.clone().addScaledVector(this.up, -rel.length() * 0.12)); this.camera.updateProjectionMatrix(); // subject sits above the captions
+    this.camera.position.copy(this.C).add(rel); this.camera.up.copy(this.up); this.camera.lookAt(this.C); this.camera.updateProjectionMatrix();
   }
   orbit(deg, sec, { dist, fov } = {}) {
     const a0 = this.angle, d0 = this.dist, f0 = this.camera.fov;
@@ -219,9 +227,10 @@ export class SaturnStage extends BaseStage {
     if (this.ringLabels > 0) {
       const at = (r) => { const v = new THREE.Vector3(r, 0, 0).applyEuler(this.tiltG.rotation); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0); return this.proj(v); };
       [['C ring', 1.4], ['B ring', 1.75], ['Cassini Division', 1.985], ['A ring', 2.15]].forEach(([n, r], i) => {
-        const p = at(-r); if (!p) return; c.globalAlpha = this.ringLabels; c.strokeStyle = '#7cffc4'; c.lineWidth = 1.5;
-        const ty = p.y - 40 - i * 26; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x, ty); c.stroke();
-        c.font = '700 13px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(n, p.x, ty - 8); c.fillStyle = '#7cffc4'; c.fillText(n, p.x, ty - 8); c.globalAlpha = 1;
+        const p = at(r); if (!p) return; c.globalAlpha = this.ringLabels; c.strokeStyle = '#7cffc4'; c.lineWidth = 1.5;
+        const ty = p.y - 40 - i * 26; c.beginPath(); c.arc(p.x, p.y, 2.5, 0, 7); c.moveTo(p.x, p.y); c.lineTo(p.x, ty); c.stroke();
+        c.font = '700 13px system-ui, sans-serif'; const tw = c.measureText(n).width; const tx = clamp(p.x, tw / 2 + 6, this.w - tw / 2 - 6);
+        c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(n, tx, ty - 8); c.fillStyle = '#7cffc4'; c.fillText(n, tx, ty - 8); c.globalAlpha = 1;
       });
     }
     if (this.moonLabels > 0) { this.label(c, this.proj(this.titan.getWorldPosition(new THREE.Vector3())), 'Titan', 'bigger than Mercury', '#ffcf8a', this.moonLabels); this.label(c, this.proj(this.encel.getWorldPosition(new THREE.Vector3())), 'Enceladus', 'icy geysers', '#ffffff', this.moonLabels); }

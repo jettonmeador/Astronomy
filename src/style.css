@@ -232,13 +232,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes tcFade { to { opacity: 1; } }
 @keyframes tcZoom { to { opacity: 1; transform: scale(1); } }
 @keyframes tcOut { to { opacity: 0; transform: translateY(-20px); } }
-.sh-cards { position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-b) + 150px); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
-.sh-card { display: flex; gap: 10px; align-items: center; max-width: 330px; background: rgba(8,12,26,0.78); border: 1px solid rgba(124,255,196,0.35); border-left: 3px solid var(--acc); border-radius: 12px; padding: 7px 12px 7px 9px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: cardIn 0.6s calc(var(--i, 0) * 0.25s) both cubic-bezier(.2,.8,.2,1), cardOut 0.8s calc(11s + var(--i, 0) * 0.4s) forwards; }
-@keyframes cardOut { to { opacity: 0; transform: translateX(-30px); } }
-.sh-card .sc-ic { font-size: 20px; }
-.sh-card b { display: block; font-size: 13.5px; }
-.sh-card span { display: block; font-size: 12px; opacity: 0.8; }
-@keyframes cardIn { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+.sh-facts { display: flex; align-items: center; gap: 8px; margin: -2px -2px 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.sh-facts .sh-card { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; }
+.sh-facts .sh-card.in { animation: cardIn 0.5s both cubic-bezier(.2,.8,.2,1); }
+.sh-card .sc-ic { font-size: 22px; flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(124,255,196,0.12); border: 1px solid rgba(124,255,196,0.3); }
+.sh-card b { display: block; font-size: 14px; color: var(--acc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-card span { display: block; font-size: 12px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-dots { display: flex; gap: 4px; flex: none; }
+.sf-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.25); }
+.sf-dots i.on { background: var(--acc); }
+@keyframes cardIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
 .sh-bottom { position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-b) + 10px); background: rgba(8,12,26,0.82); border: 1px solid var(--line); border-radius: 20px; padding: 10px 12px 8px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .sh-caption { font-size: 15px; line-height: 1.45; min-height: 44px; max-height: 92px; overflow: hidden; }
 .sh-caption span { opacity: 0.35; transition: opacity 0.4s, color 0.4s; }

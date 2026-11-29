@@ -37,7 +37,7 @@ export default {
         const st = await S.stage('saturn', { instant: { dist: 7.5, el: 14 } });
         await S.sayWhile('In 1610, Galileo pointed one of the first telescopes at Saturn and saw something baffling. He thought Saturn had ears, or two smaller planets stuck to its sides.', st.to({ az: 35, el: 20 }, 9));
         await S.say('Forty five years later, Christiaan Huygens solved the mystery. Saturn is surrounded by a thin, flat ring that touches the planet nowhere.');
-        await Promise.all([st.fadeVal('ringLabels', 1, 1), st.to({ az: 0, el: 22, dist: 6 }, 3)]);
+        await Promise.all([st.fadeVal('ringLabels', 1, 1), st.to({ az: 0, el: 22, dist: 7.5 }, 3)]);
         S.cards([{ icon: '💍', title: '~270,000 km across', text: 'Main rings span about 2/3 of the Earth–Moon distance' }, { icon: '📏', title: 'As thin as 10 m', text: 'Most of the main rings are tens of meters thick' }, { icon: '🧊', title: 'Mostly water ice', text: 'Pieces from dust to house-sized' }]);
         await S.say('The main rings are about two hundred seventy thousand kilometers across, yet in most places only about ten meters thick. If you shrank them to the width of a football field, they would be thinner than a sheet of paper.');
         await S.say('They are made of countless pieces of water ice, from specks of dust to chunks as big as a house, all orbiting Saturn like tiny moons.');
@@ -48,7 +48,7 @@ export default {
     {
       title: 'Earth for Scale', stage: 'saturn',
       async run(S) {
-        const st = await S.stage('saturn', { instant: { dist: 6, el: 22 } });
+        const st = await S.stage('saturn', { instant: { dist: 7.5, el: 22 } });
         await st.to({ dist: 8.5, el: 8, lookX: 0.8 }, 3);
         await st.showEarth(true);
         S.cards([{ icon: '🌍', title: '9.4 Earths wide', text: 'Equator: 120,536 km' }, { icon: '📦', title: '763 Earths inside', text: 'By volume' }, { icon: '🛟', title: 'Density 0.69', text: 'Less dense than water' }]);
@@ -81,7 +81,7 @@ export default {
       title: 'World of Moons', stage: 'saturn',
       async run(S) {
         const st = await S.stage('saturn', { instant: { dist: 7.5, el: 14 } });
-        await Promise.all([st.to({ dist: 26, el: 28 }, 4), st.showMoons(true)]);
+        await Promise.all([st.to({ dist: 19, el: 26 }, 4), st.showMoons(true)]);
         S.cards([{ icon: '🌕', title: '274 known moons', text: 'The most of any planet (2025 count)' }, { icon: '🟠', title: 'Titan: 5,150 km', text: 'Bigger than the planet Mercury' }, { icon: '⛲', title: 'Enceladus', text: 'Ice geysers from a hidden ocean' }]);
         await S.say('Saturn has more moons than any other planet. Two hundred seventy four are known, and astronomers keep finding more.');
         await S.say('The giant is Titan, bigger than the planet Mercury. It is the only moon with a thick atmosphere, and it has lakes and seas, not of water, but of liquid methane.');

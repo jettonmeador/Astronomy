@@ -23,10 +23,10 @@ export class ShowPlayer {
       <div class="sh-top"><div class="sh-meta"><div class="sh-name"></div><div class="sh-chap"></div></div><div class="sh-dots"></div><button class="sh-x" aria-label="Exit show">✕</button></div>
       <div class="sh-year hidden"></div>
       <div class="sh-titlecard hidden"><div class="tc-kicker"></div><h1></h1><p></p></div>
-      <div class="sh-cards"></div>
       <div class="sh-prompt hidden"></div>
       <div class="sh-quiz hidden"></div>
       <div class="sh-bottom">
+        <div class="sh-facts hidden"><div class="sh-card"></div><div class="sf-dots"></div></div>
         <div class="sh-caption"></div>
         <div class="sh-controls">
           <button data-c="prev" aria-label="Previous chapter">⏮</button>
@@ -45,14 +45,14 @@ export class ShowPlayer {
     el.querySelector('[data-c=mute]').onclick = (e) => { const m = !this.narrator.muted; this.narrator.muted = m; this.music.setMuted(m); e.currentTarget.textContent = m ? '🔇' : '🔊'; if (m) { if (this.curSpeech) { this.interrupted = true; this.curSpeech.cancel(); } } this.curClip?.setMuted(m); };
     el.querySelector('[data-c=cc]').onclick = (e) => { el.classList.toggle('nocc'); e.currentTarget.classList.toggle('off'); };
     // taps on the sky (for "tap the star" questions)
-    el.addEventListener('pointerup', (e) => { if (e.target === el || e.target.classList.contains('sh-cards')) this.onTap(e.clientX, e.clientY); });
+    el.addEventListener('pointerup', (e) => { if (e.target === el) this.onTap(e.clientX, e.clientY); });
   }
 
   // ------------------------------------------------------------------ lifecycle
   async play(show, startChapter = 0) {
     if (this.active) this.stop();
     this.show = show; this.active = true; this.paused = false; this.chapterIdx = startChapter;
-    this.narrator.unlock(); this.music.start(show.mood);
+    this.narrator.unlock(show.id); this.music.start(show.mood);
     this.host.enter(this);
     const v = this.host.attitude.viewAltAz(); this.view = { az: v.az, alt: v.alt, fov: this.host.currentFov() };
     this.el.classList.remove('hidden'); this.$('.sh-name').textContent = show.title;
@@ -83,7 +83,7 @@ export class ShowPlayer {
     if (!this.active) return;
     this.active = false; this.abort();
     this.narrator.cancel(); this.music.stop();
-    this.clearAll(); this.setWarp(0); this.closeStages();
+    this.clearAll(); this.setWarp(0); this.closeStages(); this.cards([]);
     this.el.classList.add('hidden');
     this.host.exit(this);
   }
@@ -221,7 +221,7 @@ export class ShowPlayer {
       const ends = []; let acc = 0; const tot = sents.reduce((a, s) => a + s.length, 0); sents.forEach((s) => { acc += s.length; ends.push(acc / tot); });
       render(0); await this.whenPlaying(); this.check(); this.music.duck(true);
       const h = this.narrator.playClip(text); this.curClip = h;
-      const iv = setInterval(() => { const p = h.progress(); render(Math.max(0, ends.findIndex((e) => p < e))); }, 150);
+      const iv = setInterval(() => { const p = h.progress(); const k = ends.findIndex((e) => p < e); render(k < 0 ? sents.length - 1 : k); }, 150);
       await Promise.race([h.promise, this.abortPromise]); clearInterval(iv); this.curClip = null; this.check();
       this.music.duck(false); await this.wait(350); return;
     }
@@ -240,6 +240,14 @@ export class ShowPlayer {
     await this.wait(300);
   }
 
+  // Read a line without waiting (quiz questions): studio clip if recorded; device speech only if no studio voice exists at all.
+  voice(text) {
+    if (!text || this.narrator.muted) return;
+    this.narrator.cancel();
+    if (this.narrator.hasClip(text)) this.narrator.playClip(text);
+    else if (!this.narrator.hasStudio) this.narrator.speak(text);
+  }
+
   async title(t, sub, kicker, ms) {
     const tc = this.$('.sh-titlecard');
     tc.querySelector('h1').textContent = t; tc.querySelector('p').textContent = sub || ''; tc.querySelector('.tc-kicker').textContent = kicker || this.show.title;
@@ -248,17 +256,30 @@ export class ShowPlayer {
   }
   hideTitle() { const tc = this.$('.sh-titlecard'); tc.classList.add('hidden'); tc.classList.remove('in', 'out'); }
 
-  cards(list) {
-    const c = this.$('.sh-cards'); c.innerHTML = '';
-    list.forEach((k, i) => { const d = document.createElement('div'); d.className = 'sh-card'; d.style.setProperty('--i', i); d.innerHTML = `<div class="sc-ic">${k.icon || '✨'}</div><div><b>${esc(k.title)}</b><span>${esc(k.text || '')}</span></div>`; c.appendChild(d); });
+  // Fact cards live in a strip inside the caption panel (one at a time, auto-rotating), so they never cover the sky.
+  cards(list) { this.facts = [...list]; this.factIdx = 0; this.renderFacts(true); }
+  addCard(k) { (this.facts ||= []).push(k); this.factIdx = this.facts.length - 1; this.renderFacts(true); }
+  renderFacts(reset) {
+    const box = this.$('.sh-facts'), f = this.facts || [];
+    clearInterval(this.factTimer);
+    if (!f.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const show = () => {
+      const k = f[this.factIdx % f.length]; const c = box.querySelector('.sh-card');
+      c.classList.remove('in'); void c.offsetWidth; c.classList.add('in');
+      c.innerHTML = `<div class="sc-ic">${k.icon || '✨'}</div><div><b>${esc(k.title)}</b><span>${esc(k.text || '')}</span></div>`;
+      box.querySelector('.sf-dots').innerHTML = f.length > 1 ? f.map((_, i) => `<i class="${i === this.factIdx % f.length ? 'on' : ''}"></i>`).join('') : '';
+    };
+    show();
+    if (f.length > 1) this.factTimer = setInterval(() => { if (!this.paused) { this.factIdx = (this.factIdx + 1) % f.length; show(); } }, 5000);
+    box.onclick = () => { this.factIdx = (this.factIdx + 1) % f.length; this.renderFacts(); };
   }
-  addCard(k) { const c = this.$('.sh-cards'); const d = document.createElement('div'); d.className = 'sh-card'; d.innerHTML = `<div class="sc-ic">${k.icon || '✨'}</div><div><b>${esc(k.title)}</b><span>${esc(k.text || '')}</span></div>`; c.appendChild(d); }
 
   // ------------------------------------------------------------------ camera moves
   async fly({ to, az, alt, fov, sec = 3 }) {
     this.check();
     let tAz = az, tAlt = alt;
-    if (to) { const d = Array.isArray(to) && to.length === 3 && typeof to[0] === 'number' && !to.kind ? this.host.sky.apparent(to) : Array.isArray(to) ? this.host.sky.apparent(this.centroid(to)) : this.enuOf(to); const aa = enuToAltAz(d); tAz = aa.az; tAlt = aa.alt - (fov ?? this.view.fov) * 0.1; } // sit the subject a little above center, clear of the captions
+    if (to) { const d = Array.isArray(to) && to.length === 3 && typeof to[0] === 'number' && !to.kind ? this.host.sky.apparent(to) : Array.isArray(to) ? this.host.sky.apparent(this.centroid(to)) : this.enuOf(to); const aa = enuToAltAz(d); tAz = aa.az; tAlt = aa.alt - (fov ?? this.view.fov) * 0.14; } // sit the subject a little above center, clear of the captions
     const a0 = this.view.az, al0 = this.view.alt, f0 = this.view.fov;
     const dAz = tAz == null ? 0 : norm180(tAz - a0), dAl = tAlt == null ? 0 : tAlt - al0, tf = fov ?? f0;
     // Zoom out a little mid-flight for a cinematic swoop on long moves
@@ -307,11 +328,12 @@ export class ShowPlayer {
       const box = this.$('.sh-quiz');
       box.innerHTML = `<div class="qz-n">Question ${qi + 1} of ${questions.length}</div><div class="qz-q">${esc(q.q)}</div>${q.options.map((o, i) => `<button class="qz-o" data-i="${i}">${esc(o)}</button>`).join('')}<div class="qz-x"></div>`;
       box.classList.remove('hidden');
-      this.narrator.muted || this.narrator.speak(q.q);
+      this.voice(q.q);
       const pick = await Promise.race([new Promise((r) => box.querySelectorAll('.qz-o').forEach((b) => b.onclick = () => r(+b.dataset.i))), this.abortPromise.then(() => -1)]);
       this.check(); this.narrator.cancel();
       const ok = pick === q.answer; if (ok) { score++; this.music.sting(); }
       box.querySelectorAll('.qz-o').forEach((b, i) => { b.disabled = true; b.classList.add(i === q.answer ? 'right' : i === pick ? 'wrong' : 'dim'); });
+      this.voice(q.explain);
       box.querySelector('.qz-x').innerHTML = `<b>${ok ? '✅ Correct!' : '❌ Not quite.'}</b> ${esc(q.explain || '')}<button class="btn primary qz-next">${qi + 1 < questions.length ? 'Next question' : 'See my score'}</button>`;
       await Promise.race([new Promise((r) => { box.querySelector('.qz-next').onclick = r; }), this.abortPromise]); this.check();
     }

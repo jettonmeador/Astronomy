@@ -8,27 +8,64 @@ export class Narrator {
     this.muted = false;
     this.voice = null;
     this.rate = 0.96;
-    this.clips = {};
-    fetch('voice/manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { this.clips = m || {}; }).catch(() => {});
+    this.clips = {}; this.blobs = new Map();
+    // One persistent <audio> element, unlocked by the first tap. iOS only lets an element that was started
+    // from a tap keep playing later clips, so we swap its source instead of creating new Audio objects.
+    this.el = typeof Audio !== 'undefined' ? new Audio() : null;
+    if (this.el) { this.el.preload = 'auto'; this.el.setAttribute('playsinline', ''); }
+    this.loaded = fetch('voice/manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { this.clips = m || {}; }).catch(() => {});
     if (this.synth) {
       const pick = () => { this.voice = pickVoice(this.synth.getVoices()); };
       pick(); this.synth.onvoiceschanged = pick;
     }
   }
-  // iOS requires speech to be started from a user tap once.
-  unlock() { if (!this.synth) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; this.synth.speak(u); } catch { /* ignore */ } }
-  cancel() { try { this.synth?.cancel(); } catch { /* ignore */ } if (this.audio) { this.audio.pause(); this.audio = null; } }
+  get hasStudio() { return Object.keys(this.clips).length > 0; }
+  // Must run inside a tap: unlocks both speech and the clip player.
+  unlock(showId) {
+    if (this.el) { try { this.el.src = SILENT; this.el.play().catch(() => {}); } catch { /* ignore */ } }
+    if (this.synth) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; this.synth.speak(u); } catch { /* ignore */ } }
+    this.prefetch(showId);
+  }
+  // Download every clip in the background so playback never waits on the network mid-show.
+  async prefetch(showId) {
+    if (this.prefetching === showId) return; this.prefetching = showId;
+    await this.loaded;
+    let order = null; try { order = (await (await fetch('voice/shows.json')).json())[showId]; } catch { /* old manifest */ }
+    const ids = (order || Object.keys(this.clips)).filter((id) => this.clips[id] && !this.blobs.has(id));
+    const worker = async () => { for (let id; (id = ids.shift());) { try { const r = await fetch('voice/' + this.clips[id]); if (r.ok) this.blobs.set(id, URL.createObjectURL(await r.blob())); } catch { /* fall back to streaming */ } } };
+    await Promise.all([worker(), worker(), worker()]);
+    if (this.prefetching === showId) this.prefetching = null;
+  }
+  cancel() { try { this.synth?.cancel(); } catch { /* ignore */ } this.curClip?.cancel(); }
   hasClip(text) { return !!this.clips[lineId(text)]; }
 
-  // Play a recorded clip for a whole line. Returns { promise, pause, resume, cancel, progress() }.
+  // Play a recorded clip for a whole line. Returns { promise, pause, resume, cancel, progress(), setMuted }.
+  // A watchdog keeps the show moving if the audio stalls or is blocked: captions continue on an estimated timer.
   playClip(text) {
-    const a = new Audio('voice/' + this.clips[lineId(text)]); this.audio = a; a.muted = this.muted;
-    let done; const promise = new Promise((r) => { done = r; });
-    const fin = () => { a.onended = a.onerror = null; done(); };
-    a.onended = fin; a.onerror = fin;
-    a.play().catch(fin);
-    return { promise, pause: () => a.pause(), resume: () => a.play().catch(fin), cancel: () => { a.pause(); fin(); },
-      progress: () => (a.duration ? a.currentTime / a.duration : 0), setMuted: (m) => { a.muted = m; } };
+    this.curClip?.cancel();
+    const id = lineId(text), a = this.el, est = Math.max(2, text.length / 14.5);
+    let done = false, resolve; const promise = new Promise((r) => { resolve = r; });
+    let mode = 'audio', paused = false, last = -1, stuck = 0, retried = false;
+    let tStart = 0, tElapsed = 0, timer = null; // estimated-timer fallback
+    const fin = () => { if (done) return; done = true; clearInterval(iv); clearTimeout(timer); a.onended = a.onerror = null; if (this.curClip === h) this.curClip = null; resolve(); };
+    const runTimer = () => { clearTimeout(timer); tStart = performance.now(); timer = setTimeout(fin, Math.max(0, est - tElapsed) * 1000); };
+    const toTimer = () => { if (mode === 'timer' || done) return; mode = 'timer'; tElapsed = Math.max(0, a.currentTime || 0) / (a.duration || est) * est; try { a.pause(); } catch { /* */ } if (!paused) runTimer(); };
+    const iv = setInterval(() => {
+      if (paused || mode !== 'audio') return;
+      if (a.currentTime > last + 0.01) { last = a.currentTime; stuck = 0; return; }
+      if (++stuck >= 14) { if (!retried) { retried = true; stuck = 0; a.play().catch(toTimer); } else toTimer(); }
+    }, 250);
+    a.onended = fin; a.onerror = toTimer;
+    try { a.src = this.blobs.get(id) || 'voice/' + this.clips[id]; a.muted = this.muted; a.currentTime = 0; a.play().catch(toTimer); } catch { toTimer(); }
+    const h = {
+      promise,
+      pause: () => { paused = true; if (mode === 'audio') a.pause(); else { clearTimeout(timer); tElapsed += (performance.now() - tStart) / 1000; } },
+      resume: () => { paused = false; stuck = 0; if (mode === 'audio') a.play().catch(toTimer); else runTimer(); },
+      cancel: () => { try { a.pause(); } catch { /* */ } fin(); },
+      progress: () => (mode === 'audio' ? (a.duration ? a.currentTime / a.duration : 0) : Math.min(1, (tElapsed + (paused ? 0 : (performance.now() - tStart) / 1000)) / est)),
+      setMuted: (m) => { a.muted = m; },
+    };
+    this.curClip = h; return h;
   }
 
   // Speak one sentence; resolves when finished (or on a timeout fallback).
@@ -61,6 +98,8 @@ function pickVoice(voices) {
   return en.sort((a, b) => score(b) - score(a))[0] || voices[0] || null;
 }
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+// 0.05 s of silence, used to unlock the audio element during the first tap.
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 // Soft evolving pad: detuned oscillators -> lowpass -> synthetic reverb, slow chord changes.
 export class Music {
