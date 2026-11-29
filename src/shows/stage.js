@@ -120,7 +120,7 @@ export class SpaceStage extends BaseStage {
 // ---------------------------------------------------------------------------------------------
 // A planet (or moon) up close: real textures, flattening, optional rings, moons, labeled surface features,
 // Earth for scale, adjustable sunlight (for phases). Chapters drive it with to(), spinTo(), sunTo(), show*().
-const TYPE = { Moon: 0, Jupiter: 1, Saturn: 2, Mars: 3, Venus: 4, Mercury: 5, Uranus: 6, Neptune: 7 };
+const TYPE = { Moon: 0, Jupiter: 1, Saturn: 2, Mars: 3, Venus: 4, Mercury: 5, Uranus: 6, Neptune: 7, Sun: 8 };
 export const PLANET3D = {
   Saturn: { tex: 'saturn', tint: [0.95, 0.85, 0.6], flat: 0.902, ring: true, spin: 0.08, tilt: 26.7, earth: 9.45,
     moons: [{ name: 'Titan', sub: 'bigger than Mercury', r: 0.11, color: 0xd9a35b, orbit: 7.5, speed: 0.18 }, { name: 'Enceladus', sub: 'icy geysers', r: 0.05, color: 0xffffff, orbit: 3.4, speed: 0.9 }] },
@@ -137,6 +137,18 @@ export const PLANET3D = {
     features: [{ name: 'Sea of Tranquility', sub: 'Apollo 11 landed here', lat: 8.5, lon: 31.4 }, { name: 'Sea of Rains', sub: 'Mare Imbrium', lat: 32.8, lon: -15.6 },
       { name: 'Ocean of Storms', sub: 'largest dark plain', lat: 18.4, lon: -57.4 }, { name: 'Tycho', sub: 'young crater, bright rays', lat: -43.3, lon: -11.2 },
       { name: 'Copernicus', sub: '93 km crater', lat: 9.6, lon: -20.1 }, { name: 'Sea of Crises', sub: 'Mare Crisium', lat: 17, lon: 59.1 }] },
+  // Venus has no usable map: its procedural cloud deck spins backwards, slowly.
+  Venus: { tex: null, tint: [1, 0.9, 0.65], flat: 1, spin: 0.03, tilt: 177.4, earth: 0.949, moons: [] },
+  Mercury: { tex: 'mercury', tint: [0.7, 0.68, 0.66], flat: 1, spin: 0.04, tilt: 0, earth: 0.383, moons: [],
+    features: [{ name: 'Caloris Basin', sub: '1,500 km impact scar', lat: 31.5, lon: 162.7 }] },
+  Uranus: { tex: 'uranus', tint: [0.6, 0.9, 0.95], flat: 0.977, spin: 0.12, tilt: 97.8, earth: 4.01, thinRings: [1.64, 1.75, 1.84, 2.0],
+    moons: [{ name: 'Miranda', sub: 'patchwork moon', r: 0.04, color: 0xbdbdbd, orbit: 5.1, speed: 1 }, { name: 'Ariel', sub: 'brightest', r: 0.07, color: 0xcfcac2, orbit: 7.5, speed: 0.55 },
+      { name: 'Umbriel', sub: 'darkest', r: 0.07, color: 0x7d7a76, orbit: 10.4, speed: 0.33 }, { name: 'Titania', sub: 'largest', r: 0.09, color: 0xb5aba0, orbit: 17.1, speed: 0.16 },
+      { name: 'Oberon', sub: 'outermost big moon', r: 0.09, color: 0xa39689, orbit: 22.8, speed: 0.1 }] },
+  Neptune: { tex: 'neptune', tint: [0.3, 0.5, 1], flat: 0.983, spin: 0.12, tilt: 28.3, earth: 3.88,
+    moons: [{ name: 'Triton', sub: 'orbits backwards', r: 0.1, color: 0xd9c6c0, orbit: 14.3, speed: -0.3 }] },
+  Sun: { tex: null, tint: [1, 0.7, 0.3], flat: 1, spin: 0.02, tilt: 7.25, earth: 109, moons: [], glow: true,
+    features: [{ name: 'Sunspots', sub: 'cooler, darker patches', lat: 15, lon: 20 }, { name: 'Sunspot group', sub: 'each spot bigger than Earth', lat: -12, lon: -30 }] },
 };
 const earthMat = (L) => new THREE.ShaderMaterial({ vertexShader: SH.planetVert, uniforms: { uSun: { value: L } },
   fragmentShader: `uniform vec3 uSun; varying vec3 vObjN; varying vec3 vN; varying vec3 vView; ${SH.NOISE}
@@ -153,7 +165,7 @@ export class PlanetStage extends BaseStage {
     this.L = new THREE.Vector3(0.75, 0.3, 1).normalize(); // sunlight from over the viewer's shoulder
     const mat = this.mat = new THREE.ShaderMaterial({ vertexShader: SH.planetVert, fragmentShader: SH.planetFrag,
       uniforms: { uSun: { value: this.L }, uType: { value: TYPE[name] ?? 0 }, uMap: { value: null }, uHasMap: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(...cfg.tint) } } });
-    this.ready = new Promise((res) => new THREE.TextureLoader().load(`textures/${cfg.tex}.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.uniforms.uMap.value = t; mat.uniforms.uHasMap.value = 1; res(); }, undefined, () => res()));
+    this.ready = !cfg.tex ? Promise.resolve() : new Promise((res) => new THREE.TextureLoader().load(`textures/${cfg.tex}.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.uniforms.uMap.value = t; mat.uniforms.uHasMap.value = 1; res(); }, undefined, () => res()));
     this.tiltG = new THREE.Group(); this.scene.add(this.tiltG);
     this.spinG = new THREE.Group(); this.tiltG.add(this.spinG);
     this.planet = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), mat); this.planet.scale.set(1, cfg.flat, 1); this.spinG.add(this.planet);
@@ -164,6 +176,13 @@ export class PlanetStage extends BaseStage {
         uniforms: { uSun: { value: this.L }, uPlanetPos: { value: new THREE.Vector3() }, uPlanetR: { value: 1 } } });
       this.ring = new THREE.Mesh(rg, this.ringMat); this.ring.rotation.x = -Math.PI / 2; this.tiltG.add(this.ring);
     }
+    if (cfg.thinRings) for (const r of cfg.thinRings) {
+      const pts = []; for (let k = 0; k <= 160; k++) { const a = k / 160 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+      this.tiltG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9fb8c8, transparent: true, opacity: r === 2 ? 0.45 : 0.22 })));
+    }
+    if (cfg.glow) { const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite(), color: 0xffb347, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 })); g.scale.setScalar(4.6); g.renderOrder = -1; this.scene.add(g); }
+    this.orbits = (cfg.moons || []).map((m) => { const pts = []; for (let k = 0; k <= 128; k++) { const a = k / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * m.orbit, 0, Math.sin(a) * m.orbit)); }
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffe7b0, transparent: true, opacity: 0, depthWrite: false })); l.visible = false; this.tiltG.add(l); return l; });
     this.moons = (cfg.moons || []).map((m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(m.r, 32, 24), new THREE.MeshBasicMaterial({ color: m.color })); o.userData = { ...m, phase: Math.random() * 6.28 }; o.visible = false; this.tiltG.add(o); return o; });
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(1 / cfg.earth, 48, 32), earthMat(this.L)); this.earth.visible = false; this.scene.add(this.earth);
     this.camDist = 400; this.camEl = 14; this.camAz = 0; this.tilt = cfg.tilt; this.autoSpin = true;
@@ -183,7 +202,7 @@ export class PlanetStage extends BaseStage {
   placeCam() {
     const el = this.camEl * D2R, az = this.camAz * D2R;
     this.camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(this.camDist);
-    this.camera.up.set(0, 1, 0); this.camera.lookAt(this.lookX || 0, 0, 0); this.fitFov();
+    this.camera.up.set(0, 1, 0); const lx = this.lookX || 0; this.camera.lookAt(lx * Math.cos(az), 0, -lx * Math.sin(az)); this.fitFov();
   }
   fitFov() {
     // Keep at least ~38° across the narrow side so rings and moons fit on a portrait phone.
@@ -206,7 +225,7 @@ export class PlanetStage extends BaseStage {
     });
   }
   fadeVal(key, v, sec) { const a = this[key]; return this.player.tween(sec, (f) => { this[key] = a + (v - a) * f; }); }
-  showEarth(on, sec = 1.5, x) { this.earth.visible = true; this.earth.position.set(x ?? (this.cfg.ring ? 2.9 : 1.6 + 1 / this.cfg.earth), 0, 0); return this.fadeVal('earthLabel', on ? 1 : 0, sec).then(() => { this.earth.visible = on; }); }
+  showEarth(on, sec = 1.5, x) { this.earth.visible = true; const d = x ?? (this.cfg.ring ? 2.9 : 1.6 + 1 / this.cfg.earth), az = this.camAz * D2R; this.earth.position.set(d * Math.cos(az), 0, -d * Math.sin(az)); return this.fadeVal('earthLabel', on ? 1 : 0, sec).then(() => { this.earth.visible = on; }); }
   showMoons(on, sec = 1) { this.moons.forEach((m) => { m.visible = on; }); return this.fadeVal('moonLabels', on ? 1 : 0, sec); }
   showFeatures(names, sec = 1) { if (names) this.featOn = new Set(names); return this.fadeVal('featA', names && names.length ? 1 : 0, sec); }
   enableDrag() {
@@ -218,6 +237,8 @@ export class PlanetStage extends BaseStage {
   }
   update(dt, paused) {
     if (!paused && this.autoSpin) this.spinG.rotation.y += dt * this.cfg.spin;
+    if (!paused) this.mat.uniforms.uTime.value += dt;
+    for (const o of this.orbits) { o.material.opacity = 0.22 * this.moonLabels; o.visible = this.moonLabels > 0.01; }
     for (const m of this.moons) { if (!paused) m.userData.phase += dt * m.userData.speed * 0.4; const a = m.userData.phase, r = m.userData.orbit; m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); }
   }
   // Surface point (lat/lon on the texture) in world space, and whether it faces the camera.
@@ -239,6 +260,7 @@ export class PlanetStage extends BaseStage {
       }
     }
     if (this.moonLabels > 0) for (const m of this.moons) this.label(c, this.proj(m.getWorldPosition(new THREE.Vector3())), m.userData.name, m.userData.sub, '#ffe7b0', this.moonLabels, 13);
+    if (this.earthLabel > 0.05 && this.earth.visible && this.cfg.earth > 50) { const p = this.proj(this.earth.position); if (p) { c.save(); c.globalAlpha = this.earthLabel; c.strokeStyle = '#6fd3ff'; c.lineWidth = 1.5; c.beginPath(); c.arc(p.x, p.y, 7, 0, 7); c.stroke(); c.restore(); } }
     if (this.earthLabel > 0.05 && this.earth.visible) this.label(c, this.proj(this.earth.position), 'Earth', 'to scale', '#6fd3ff', this.earthLabel);
   }
   dispose() {

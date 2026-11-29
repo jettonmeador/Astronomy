@@ -62,14 +62,24 @@ vec3 surface(){
     return mix(vec3(0.93,0.84,0.62), vec3(0.78,0.66,0.44), 0.5+0.5*sin(t)); } // Saturn
   if (uType==3){ float n = fbm(p*3.5); vec3 col = mix(vec3(0.76,0.36,0.2), vec3(0.45,0.22,0.14), smoothstep(0.45,0.7,n));
     col = mix(col, vec3(0.95,0.95,0.97), smoothstep(0.68,0.75,abs(vUv.y-0.5)*2.0)); return col; } // Mars
-  if (uType==4){ float n = fbm(p*2.5+vec3(uTime*0.01)); return mix(vec3(0.98,0.92,0.75), vec3(0.88,0.78,0.55), n); } // Venus
+  if (uType==4){ float n = fbm(p*2.5+vec3(uTime*0.01)); float b = fbm(p*vec3(2.0,7.0,2.0) + vec3(n*1.5)); float y = sin(lat*4.0 + abs(p.z)*2.0 + b*3.0);
+    return mix(mix(vec3(0.99,0.93,0.76), vec3(0.86,0.74,0.5), n), vec3(0.8,0.68,0.46), 0.35*smoothstep(0.2,0.9,y)); } // Venus
   if (uType==5){ float n = fbm(p*6.0); return vec3(0.55,0.52,0.5)*(0.7+0.5*n); } // Mercury
   if (uType==6){ return mix(vec3(0.62,0.88,0.9), vec3(0.7,0.93,0.95), 0.5+0.5*sin(lat*6.0)); } // Uranus
+  if (uType==8){ // the Sun: boiling granulation, faculae and two sunspot groups
+    float g = smoothstep(0.3,0.7,fbm(p*70.0 + vec3(uTime*0.05))); float big = smoothstep(0.35,0.75,fbm(p*9.0 - vec3(uTime*0.02)));
+    vec3 col = mix(vec3(0.95,0.5,0.12), vec3(1.0,0.9,0.6), g*0.55 + big*0.45);
+    vec3 s1 = vec3(cos(0.26)*cos(0.35), sin(0.26), -cos(0.26)*sin(0.35)); vec3 s2 = vec3(cos(-0.21)*cos(-0.52), sin(-0.21), -cos(-0.21)*sin(-0.52));
+    float d1 = 1.0-dot(p,s1), d2 = 1.0-dot(p,s2); float wob = fbm(p*30.0)*0.0015;
+    float um = smoothstep(0.0016,0.0008,d1+wob) + smoothstep(0.0011,0.0005,d2+wob) + smoothstep(0.0007,0.0003,1.0-dot(p,normalize(s1+vec3(0.0,-0.01,0.05))));
+    float pen = smoothstep(0.004,0.0022,d1+wob) + smoothstep(0.003,0.0015,d2+wob);
+    col = mix(col, col*0.45, clamp(pen,0.0,1.0)); col = mix(col, vec3(0.18,0.06,0.02), clamp(um,0.0,1.0)); return col; }
   if (uType==7){ float t = lat*8.0 + fbm(p*vec3(3.0,9.0,3.0))*1.5; return mix(vec3(0.25,0.4,0.95), vec3(0.18,0.3,0.8), 0.5+0.5*sin(t)); } // Neptune
   return uTint;
 }
 void main(){
   vec3 N = normalize(vN); float d = dot(N, normalize(uSun));
+  if (uType==8){ float mu = max(dot(N, vView), 0.0); float limb = 0.3+0.7*pow(mu,0.6); vec3 sc = surface()*limb*1.15; sc.b *= mix(0.5,1.0,mu); gl_FragColor = vec4(sc, 1.0); return; }
   float lit = smoothstep(-0.02, 0.12, d) * (0.35 + 0.65*max(d,0.0));
   vec3 col = surface();
   float amb = uType==0 ? 0.035 : 0.015; // Moon gets a hint of earthshine
