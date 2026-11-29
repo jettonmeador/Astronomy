@@ -32,11 +32,21 @@ export class Attitude {
     const onRel = (e) => {
       if (e.alpha == null) return;
       if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) {
-        // iOS: alpha is relative to an arbitrary start; webkitCompassHeading is magnetic heading.
+        // iOS: alpha is relative to an arbitrary start; webkitCompassHeading is the magnetic heading.
+        // Euler alpha is unstable when the phone is held upright (gimbal lock), so instead compare the heading
+        // with the azimuth of whichever device axis is close to horizontal, and only learn the offset in
+        // well-conditioned poses. The gyro carries the view smoothly in between.
         this.compassAccuracy = e.webkitCompassAccuracy;
-        const off = norm360(-(e.webkitCompassHeading + e.alpha));
-        this.iosOffset = this.iosOffset == null ? off : norm360(this.iosOffset + norm180(off - this.iosOffset) * 0.05);
-        this.handle(e.alpha + this.iosOffset, e.beta, e.gamma, 'ios');
+        const qd = new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta * D2R, e.gamma * D2R, e.alpha * D2R, 'ZXY'));
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qd), top = new THREE.Vector3(0, 1, 0).applyQuaternion(qd);
+        const axis = Math.abs(fwd.z) < 0.5 ? fwd : Math.abs(top.z) < 0.35 ? top : null;
+        if (axis) {
+          const off = norm360(e.webkitCompassHeading - Math.atan2(axis.x, axis.y) * R2D);
+          this.iosOffset = this.iosOffset == null ? off : norm360(this.iosOffset + norm180(off - this.iosOffset) * 0.04);
+        } else if (this.iosOffset == null) {
+          this.iosOffset = norm360(-(e.webkitCompassHeading + e.alpha));
+        }
+        this.handle(e.alpha, e.beta, e.gamma, 'ios', this.iosOffset);
       } else if (e.absolute && !this.gotAbs) {
         this.handle(e.alpha, e.beta, e.gamma, 'absolute');
       } else if (!this.gotAbs) {
@@ -52,12 +62,12 @@ export class Attitude {
     return a * D2R;
   }
 
-  handle(alpha, beta, gamma, source) {
+  handle(alpha, beta, gamma, source, extraYaw = 0) {
     if (this.source === 'manual' && this.manualLocked) return;
     this.source = source; this.lastEvent = performance.now();
     // W3C: R = Rz(alpha) Rx(beta) Ry(gamma), device frame -> earth frame (x east, y magnetic north, z up)
     const qd = new THREE.Quaternion().setFromEuler(new THREE.Euler(beta * D2R, gamma * D2R, alpha * D2R, 'ZXY'));
-    const yaw = source === 'relative' ? this.userOffset : this.declination + this.userOffset;
+    const yaw = (source === 'relative' ? this.userOffset : this.declination + this.userOffset) + extraYaw;
     const qw = new THREE.Quaternion().setFromAxisAngle(Z, -yaw * D2R); // rotate magnetic -> true north
     const qs = new THREE.Quaternion().setFromAxisAngle(Z, -this.screenAngle());
     this.target.copy(qw).multiply(qd).multiply(qs);
@@ -80,8 +90,10 @@ export class Attitude {
 
   tick(dt) {
     // Exponential smoothing; faster when the motion is large so it feels responsive.
+    // Heavier smoothing for small jitter, quick response for real movement.
     const ang = this.q.angleTo(this.target);
-    const k = clamp(1 - Math.exp(-dt * (ang > 0.15 ? 30 : 12)), 0, 1);
+    const rate = ang > 0.2 ? 30 : ang > 0.05 ? 14 : ang > 0.02 ? 8 : 4;
+    const k = clamp(1 - Math.exp(-dt * rate), 0, 1);
     this.q.slerp(this.target, k);
   }
 

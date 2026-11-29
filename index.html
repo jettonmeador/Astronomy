@@ -60,7 +60,12 @@
     </div>
 
     <!-- sheets -->
-    <div id="sheet" class="sheet hidden"><div class="grab"></div><button class="sheet-close" aria-label="Close">✕</button><div class="sheet-body"></div></div>
+    <div id="backdrop" class="hidden"></div>
+    <div id="sheet" class="sheet hidden"><div class="sheet-head"><div class="grab"></div><button class="sheet-close" aria-label="Close">✕</button></div><div class="sheet-body"></div></div>
+    <div id="event" class="hidden" role="dialog" aria-modal="true">
+      <div class="ev-scroll"></div>
+      <button class="ev-close" aria-label="Close and go back to the sky">✕</button>
+    </div>
 
     <div id="photoView" class="hidden">
       <img id="photoImg" alt="Annotated sky photo" />

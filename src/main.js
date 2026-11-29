@@ -4,7 +4,8 @@ import { Satellites } from './sats.js';
 import { Attitude } from './sensors.js';
 import { SkyScene } from './scene3d.js';
 import { Overlay } from './overlay.js';
-import { infoHTML, icon, setConstellationNames, conName } from './info.js';
+import { infoData, eventHTML, icon, setConstellationNames, conName } from './info.js';
+import { Hero } from './hero.js';
 import { takePhoto } from './photo.js';
 import { D2R, R2D, clamp, norm180, norm360, compassPoint, compassWord, fmtNum, fmtTime, esc, store, angleBetween, altAzToENU } from './util.js';
 
@@ -218,17 +219,47 @@ function identify(x, y) {
   if (c) showInfo(c, `You tapped an empty patch of sky inside <b>${esc(c.name)}</b>.`);
 }
 
+let hero = null;
 function showInfo(o, note) {
   state.selected = o;
-  const body = $('#sheet .sheet-body');
-  body.innerHTML = (note ? `<p class="muted" style="margin:4px 40px 0 0">${note}</p>` : '') + infoHTML(o, sky, sats);
-  openSheet();
-  body.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeSheet(); };
-  body.querySelector('[data-act=calibrate]').onclick = () => { closeSheet(); startCalibration(o); };
+  closeSheet();
+  const d = infoData(o, sky, sats);
+  const ev = $('#event'), sc = ev.querySelector('.ev-scroll');
+  ev.style.setProperty('--ev-acc', d.accent);
+  sc.innerHTML = eventHTML(d, note);
+  sc.scrollTop = 0;
+  ev.classList.remove('hidden', 'closing');
+  hero = hero || new Hero();
+  hero.attach(sc.querySelector('#heroCanvas'));
+  try { hero.show(o, d, sky); } catch (e) { console.error(e); }
+  hero.restart();
+  countUp(sc);
+  sc.querySelector('[data-act=guide]').onclick = () => { setTarget(o); closeInfo(); };
+  sc.querySelector('[data-act=calibrate]').onclick = () => { closeInfo(); startCalibration(o); };
+  sc.querySelector('[data-act=close]').onclick = closeInfo;
+  navigator.vibrate?.(15);
+}
+function closeInfo() {
+  const ev = $('#event'); if (ev.classList.contains('hidden')) return;
+  ev.classList.add('closing');
+  setTimeout(() => { ev.classList.add('hidden'); ev.classList.remove('closing'); hero?.dispose(); }, 230);
+  if (state.target !== state.selected) state.selected = null;
+}
+// Animate the first number in each stat tile counting up.
+function countUp(root) {
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const txt = el.textContent; const m = txt.match(/-?[\d,]*\.?\d+/); if (!m) return;
+    const raw = m[0], val = parseFloat(raw.replace(/,/g, '')); if (!isFinite(val) || Math.abs(val) < 1e-9) return;
+    const dec = (raw.split('.')[1] || '').length, commas = raw.includes(',');
+    const fmt = (v) => { let s2 = v.toFixed(dec); if (commas || Math.abs(val) >= 10000) s2 = Number(s2).toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec }); return s2; };
+    const t0 = performance.now() + 450, dur = 1100;
+    const step = (t) => { const f = Math.min(1, Math.max(0, (t - t0) / dur)); const e = 1 - Math.pow(1 - f, 3); el.textContent = txt.replace(raw, fmt(val * e)); if (f < 1) requestAnimationFrame(step); else el.textContent = txt; };
+    requestAnimationFrame(step);
+  });
 }
 
-function openSheet() { $('#sheet').classList.remove('hidden'); $('#sheet').scrollTop = 0; }
-function closeSheet() { $('#sheet').classList.add('hidden'); state.selected = state.target === state.selected ? state.selected : null; }
+function openSheet() { closeInfo(); $('#sheet').classList.remove('hidden'); $('#backdrop').classList.remove('hidden'); $('#sheet .sheet-body').scrollTop = 0; }
+function closeSheet() { $('#sheet').classList.add('hidden'); $('#backdrop').classList.add('hidden'); }
 
 function setTarget(o) {
   state.target = o; state.found = false; $('#guide').classList.remove('hidden', 'found'); $('#guideIcon').textContent = '🧭';
@@ -441,6 +472,13 @@ function bindUI() {
   $('#calibBtn').onclick = openCalibrate;
   $('#shutterBtn').onclick = shoot;
   $('#sheet .sheet-close').onclick = closeSheet;
+  $('#backdrop').onclick = closeSheet;
+  $('#event .ev-close').onclick = closeInfo;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInfo(); closeSheet(); } });
+  // swipe down from the top of the info page to close it
+  { const sc = $('#event .ev-scroll'); let y0 = null;
+    sc.addEventListener('touchstart', (e) => { y0 = sc.scrollTop <= 0 && !e.target.closest('#heroCanvas') ? e.touches[0].clientY : null; }, { passive: true });
+    sc.addEventListener('touchmove', (e) => { if (y0 != null && e.touches[0].clientY - y0 > 110) { closeInfo(); y0 = null; } }, { passive: true }); }
   $('#guideClose').onclick = () => { state.target = null; $('#guide').classList.add('hidden'); };
   $('#guideInfo').onclick = () => state.target && showInfo(state.target);
   $('#calibLock').onclick = lockCalibration;
@@ -449,8 +487,8 @@ function bindUI() {
   $('#photoShare').onclick = sharePhoto;
   bindGestures();
   // swipe the sheet down to close
-  let sy = null; const sh = $('#sheet');
-  sh.addEventListener('touchstart', (e) => { sy = sh.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  let sy = null; const sh = $('#sheet'); const sb = $('#sheet .sheet-body');
+  sh.addEventListener('touchstart', (e) => { sy = sb.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
   sh.addEventListener('touchmove', (e) => { if (sy != null && e.touches[0].clientY - sy > 90) { closeSheet(); sy = null; } }, { passive: true });
 }
 

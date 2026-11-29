@@ -73,7 +73,7 @@ void main(){
   float lit = smoothstep(-0.02, 0.12, d) * (0.35 + 0.65*max(d,0.0));
   vec3 col = surface();
   float amb = uType==0 ? 0.035 : 0.015; // Moon gets a hint of earthshine
-  vec3 c = col*(lit + amb);
+  vec3 c = col*(lit + amb) * (uType==0 ? 1.6 : 1.0);
   float rim = pow(1.0 - max(dot(N, vView), 0.0), 3.0);
   if (uType==4 || uType==1 || uType==2 || uType==6 || uType==7) c += uTint*rim*0.35*smoothstep(-0.2,0.3,d);
   gl_FragColor = vec4(c, 1.0);
