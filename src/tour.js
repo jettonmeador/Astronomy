@@ -5,6 +5,7 @@ const STEPS = [
   { title: 'Tap anything', text: 'Tap any star, planet, constellation or satellite to see what it is, how far away it is, and the story behind it.', icon: '⭐', free: true },
   { sel: '#clockBtn', title: 'Time travel', text: 'This is the sky’s clock. Tap it to jump hours, days or weeks ahead, run a time-lapse, or go back to now.' },
   { sel: '#heading', title: 'Your heading', text: 'Shows which way you’re facing and how high you’re looking.' },
+  { sel: '#guideBtn', title: 'Sky Guide', text: 'What’s worth seeing <b>tonight</b>, a calendar of eclipses, meteor showers and planet meetups with calendar alerts, and your <b>badges</b> and progress.' },
   { sel: '#searchBtn', title: 'Find anything', text: 'Search for a planet, star or constellation. An arrow then guides you right to it.' },
   { sel: '#settingsBtn', title: 'Settings', text: 'Choose what to show (lines, names, satellites, galaxies), set your location and sky darkness, and switch on red night-vision mode.', open: 'settings' },
   { sel: '#sheet', title: 'Inside Settings', text: 'Flip the toggles to customize the sky. Red night mode keeps your eyes adjusted to the dark.', pad: 0, place: 'top', from: 'settings' },

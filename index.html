@@ -27,6 +27,7 @@
         <span id="liveDot"></span><span id="clockTxt">--:--</span><span id="skyState" class="muted"></span>
       </button>
       <div id="heading" class="pill small"></div>
+      <button id="guideBtn" class="iconbtn" aria-label="Sky Guide: tonight, events and progress">🌙</button>
       <button id="searchBtn" class="iconbtn" aria-label="Find an object">🔍</button>
       <button id="settingsBtn" class="iconbtn" aria-label="Settings">⚙️</button>
     </div>
@@ -47,6 +48,9 @@
     </div>
 
     <div id="toast" class="hidden"></div>
+    <button id="peek" class="hidden"></button>
+    <div id="headsup" class="banner hidden"><div class="hu-ic">🛰️</div><div class="grow"><div id="huName"></div><div id="huHint" class="muted"></div></div><button id="huFind" class="btn primary sm">Find it</button><button id="huClose" class="iconbtn sm" aria-label="Dismiss">✕</button></div>
+    <div id="badgePop" class="hidden"><div class="bp-card"><div class="bp-rays"></div><div class="bp-i"></div><div class="bp-k">Badge earned!</div><div class="bp-n"></div><div class="bp-d"></div></div></div>
 
     <!-- bottom controls -->
     <div id="bottombar">

@@ -1,6 +1,9 @@
 import './style.css';
 import { Sky, PLANETS } from './astro.js';
-import { Satellites } from './sats.js';
+import { Satellites, inShadow } from './sats.js';
+import { SkyGuide } from './guide.js';
+import { Progress } from './progress.js';
+import { setShadowFn } from './skyplan.js';
 import { Attitude } from './sensors.js';
 import { SkyScene } from './scene3d.js';
 import { Overlay } from './overlay.js';
@@ -30,7 +33,9 @@ const state = {
   loc: store.get('loc', null),
 };
 
-let sky, sats, scene, overlay, attitude;
+let sky, sats, scene, overlay, attitude, guide;
+setShadowFn(inShadow);
+const progress = new Progress({ totalShows: SHOWS.length, onBadge: (b) => celebrate(b) });
 const W = () => window.innerWidth, H = () => window.innerHeight;
 
 // ---------------------------------------------------------------- boot
@@ -57,8 +62,11 @@ async function boot() {
   if (state.night) app.classList.add('night');
   msg.textContent = '';
   sats.load().then(() => { lastSat = 0; }).catch(() => {});
+  guide = new SkyGuide({ get sky() { return sky; }, get sats() { return sats; }, shows: SHOWS, state, progress, now, openSheet, closeSheet, toast, setTarget, openShows,
+    playShow: (id) => playShow(SHOWS.find((s) => s.id === id)), timeTravel, findNamed, headsUp });
   bindUI();
   requestAnimationFrame(loop);
+  setInterval(() => { if (state.started && !state.showing) guide.tickHeadsUp(); }, 30e3);
 }
 
 function guessLocation() {
@@ -80,6 +88,7 @@ async function start(withCamera) {
   attitude.start();
   state.camOn = await pCam; updateCamBtn();
   if (!state.camOn && withCamera && store.get('camera', true)) toast('Camera unavailable, showing the sky map instead.');
+  setTimeout(showPeek, 2600);
   setTimeout(() => {
     if (!attitude.hasSensors) { attitude.manualLocked = true; attitude.source = 'manual'; toast(okOri ? 'No motion sensors found. Drag to look around, pinch to zoom.' : 'Motion access was declined. Drag to look around.', 4000); }
     else if (attitude.source === 'relative') toast('Your browser does not give a compass heading. Use 🎯 Align to line up the sky.', 5000);
@@ -209,7 +218,7 @@ function updateGuide(v) {
   let hint;
   if (sep < Math.max(3, scene.camera.fov * 0.08)) {
     hint = o.alt < 0 ? `It's right there, ${fmtNum(-o.alt, 0)}° below the horizon (behind the ground).` : 'Right in the middle of your view!';
-    if (!state.found) { state.found = true; navigator.vibrate?.([60, 40, 90]); $('#guide').classList.add('found'); $('#guideIcon').textContent = '🎉'; }
+    if (!state.found) { state.found = true; navigator.vibrate?.([60, 40, 90]); if (realSky() && o.alt > 0) spotted(o); $('#guide').classList.add('found'); $('#guideIcon').textContent = '🎉'; }
   } else {
     if (state.found && sep > 8) { state.found = false; $('#guide').classList.remove('found'); $('#guideIcon').textContent = '🧭'; }
     const parts = [];
@@ -249,11 +258,12 @@ function identify(x, y) {
     if (d < R && score < bestScore) { bestScore = score; best = o; }
   };
   for (const o of sky.objects) consider(o);
-  if (best) return showInfo(best);
+  if (best) { if (realSky() && best.alt > 0) spotted(best); return showInfo(best); }
   // Nothing bright: tell them which constellation they're pointing at.
   const dir = new (scene.camera.position.constructor)((x / W()) * 2 - 1, -(y / H()) * 2 + 1, 0.5).unproject(cam).normalize().toArray();
   const con = sky.constellationAt(dir);
   const c = sky.constellations.find((k) => k.abbr === con.symbol);
+  if (c && realSky()) spotted(c);
   if (c) showInfo(c, `You tapped an empty patch of sky inside <b>${esc(c.name)}</b>.`);
 }
 
@@ -301,7 +311,7 @@ function countUp(root) {
   });
 }
 
-function openSheet() { closeInfo(); $('#sheet').classList.remove('hidden'); $('#backdrop').classList.remove('hidden'); $('#sheet .sheet-body').scrollTop = 0; }
+function openSheet() { closeInfo(); $('#peek')?.classList.add('hidden'); $('#sheet').classList.remove('hidden'); $('#backdrop').classList.remove('hidden'); $('#sheet .sheet-body').scrollTop = 0; }
 function closeSheet() { $('#sheet').classList.add('hidden'); $('#backdrop').classList.add('hidden'); }
 
 function setTarget(o) {
@@ -447,6 +457,7 @@ function openTime() {
   openSheet();
   const lbl = () => { body.querySelector('#tlabel').textContent = now().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   lbl();
+  progress.flag('time');
   body.querySelector('#tslider').oninput = (e) => { state.timeOffset = +e.target.value * 3600e3; forceUpdate(); lbl(); };
   body.querySelectorAll('[data-h]').forEach((b) => b.onclick = () => { state.timeOffset += +b.dataset.h * 3600e3; forceUpdate(); lbl(); });
   body.querySelector('#tnow').onclick = () => { state.timeOffset = 0; state.timeSpeed = 1; forceUpdate(); closeSheet(); };
@@ -483,6 +494,8 @@ function getPlayer() {
     setGround: (on) => { scene.groundOverride = on; },
     currentFov: () => cameraFov(), forceUpdate,
     guideTo: (o) => { setTarget(o); state.selected = o; },
+    onShowDone: (show) => progress.showDone(show.id),
+    onQuiz: (show, score, total) => progress.quiz(show.id, score, total),
     stages: { space: (p, o) => new SpaceStage(p, o), saturn: (p, o) => new SaturnStage(p, o), planet: (p, o) => new PlanetStage(p, o) },
   });
   return player;
@@ -491,9 +504,13 @@ function playShow(show, chapter = 0) { getPlayer().play(show, chapter); }
 function openShows() {
   const body = $('#sheet .sheet-body');
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎬</div><div><h2>Observatory</h2><div class="sub">Narrated, interactive shows on your own sky</div></div></div>
-    ${GROUPS.map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => `<button class="show-card" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${s.chapters.length} chapters · about ${s.minutes} min · quiz</div></span><span class="sc-play">▶</span></button>`).join('')}</div>`).join('')}
-    <p class="soon">More constellations and planets coming soon. Turn your sound on 🔊</p></div>`;
+    ${progress.has('first-night') ? '' : `<h3>🌟 Your first night out</h3>${guide.pathHTML(progress.pathSteps())}`}
+    <div class="sh-prog">🎬 ${progress.showsDone()} of ${SHOWS.length} shows finished · <button class="linkbtn" id="seeProg">My badges</button></div>
+    ${GROUPS.map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
+    <p class="soon">Turn your sound on 🔊</p></div>`;
   openSheet();
+  guide.bindPath(body);
+  body.querySelector('#seeProg').onclick = () => guide.open('progress');
   body.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => playShow(SHOWS.find((s) => s.id === b.dataset.show)));
 }
 
@@ -503,6 +520,7 @@ async function shoot() {
   try {
     const res = await takePhoto({ video, camOn: state.camOn, scene, overlay, sky, w: W(), h: H(), skyBg: state.skyBg || [[0, '#01020a'], [1, '#0a1233']],
       view: { zoom: state.zoom, altAz: attitude.viewAltAz(), forward: attitude.forward().toArray() } });
+    progress.flag('photo');
     if (state.lastPhotoUrl) URL.revokeObjectURL(state.lastPhotoUrl);
     state.lastPhotoUrl = res.url; state.lastPhotoBlob = res.blob;
     $('#photoImg').src = res.url; $('#photoSave').href = res.url;
@@ -546,6 +564,56 @@ function bindGestures() {
 }
 function setZoom(z) { state.zoom = clamp(z, 1, 10); }
 
+// ---------------------------------------------------------------- sky guide, progress & badges
+function timeTravel(d) { state.timeOffset = d.getTime() - Date.now(); state.timeSpeed = 1; forceUpdate(); progress.flag('time'); }
+function findNamed(n) { return sky.byId.get(n) || sky.stars.find((s) => s.proper === n) || null; }
+// Spots only count with the phone pointed at the real sky, at the real time.
+function realSky() { return state.started && !state.showing && attitude.hasSensors && attitude.source !== 'manual' && Math.abs(state.timeOffset) < 30 * 60e3; }
+function spotted(o) {
+  const con = o.kind === 'const' ? o.abbr : o.con || (o.kind !== 'sat' ? sky.constellationOf(o) : null);
+  const r = progress.spot(o, con);
+  if (r?.newCon && !$('#badgePop').classList.contains('hidden')) return;
+  if (r?.newCon) toast(`✨ New constellation spotted: ${conName(con)} (${progress.consCount()} of 88)`, 3000);
+}
+let badgeQueue = [];
+function celebrate(b) {
+  badgeQueue.push(b); if (badgeQueue.length > 1) return;
+  const next = () => {
+    const x = badgeQueue[0]; if (!x) return;
+    const el = $('#badgePop'); el.querySelector('.bp-i').textContent = x.icon; el.querySelector('.bp-n').textContent = x.name; el.querySelector('.bp-d').textContent = x.desc;
+    el.classList.remove('hidden'); chime(); navigator.vibrate?.([30, 40, 30, 40, 80]);
+    setTimeout(() => { el.classList.add('hidden'); badgeQueue.shift(); setTimeout(next, 400); }, 3800);
+  };
+  // don't interrupt a show's quiz: wait until it's over
+  const go = () => (state.showing ? setTimeout(go, 1500) : next()); setTimeout(go, 600);
+}
+let chimeCtx = null;
+function chime() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; chimeCtx ||= new AC(); const ctx = chimeCtx, t = ctx.currentTime; ctx.resume?.();
+    [72, 76, 79, 84].forEach((n, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((n - 69) / 12);
+      g.gain.setValueAtTime(0, t + i * 0.1); g.gain.linearRampToValueAtTime(0.09, t + i * 0.1 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.1 + 1.4);
+      o.connect(g).connect(ctx.destination); o.start(t + i * 0.1); o.stop(t + i * 0.1 + 1.5); });
+  } catch { /* no audio */ }
+}
+let peeked = false;
+function showPeek() {
+  if (peeked || state.showing || document.querySelector('#tour')) return; peeked = true;
+  let tn; try { tn = guide.tonightData(); } catch (e) { console.warn(e); return; }
+  const top = tn.items.slice(0, 3).map((i) => i.kind === 'sat' ? `${i.title.replace(' flyover', '')} ${i.when}` : i.title.replace(/ (Moon|meteor shower)$/, (m) => m === ' Moon' ? ' Moon' : '')).join(' · ');
+  if (!top) return;
+  const el = $('#peek'); el.innerHTML = `<span class="pk-ic">${tn.items[0].icon}</span><span class="grow"><b>Tonight</b> ${esc(top)}</span><span class="pk-go">›</span>`;
+  el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 9000);
+}
+function headsUp(p) {
+  const o = sky.byId.get(p.id); if (!o) return;
+  $('#huName').textContent = `${o.name} flies over in ${Math.max(1, Math.round((p.t - now()) / 60e3))} min`;
+  $('#huHint').textContent = `Look ${['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(p.pass.startAz / 45) % 8]} at ${p.t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, up to ${Math.round(p.pass.maxAlt)}° high`;
+  $('#headsup').classList.remove('hidden'); chime(); navigator.vibrate?.([80, 60, 80]);
+  $('#huFind').onclick = () => { $('#headsup').classList.add('hidden'); setTarget(o); };
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) navigator.serviceWorker?.ready.then((r) => r.showNotification($('#huName').textContent, { body: $('#huHint').textContent, icon: 'icons/icon-192.png', tag: 'pass' })).catch(() => {});
+}
+
 // ---------------------------------------------------------------- misc UI
 let toastTimer;
 function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms); }
@@ -560,6 +628,10 @@ function bindUI() {
     setMode(next); if (state.started) toast({ off: 'Sky Map off: just the camera. Tap anything to identify it.', lite: 'Sky Map: Lite, simple labels and dots', '3d': 'Sky Map: 3D, full effects' }[next], 1800);
   };
   $('#searchBtn').onclick = openSearch;
+  $('#guideBtn').onclick = () => guide.open();
+  $('#peek').onclick = () => { $('#peek').classList.add('hidden'); guide.open('tonight'); };
+  $('#huClose').onclick = () => $('#headsup').classList.add('hidden');
+  $('#badgePop').onclick = () => $('#badgePop').classList.add('hidden');
   $('#settingsBtn').onclick = openSettings;
   $('#showsBtn').onclick = openShows;
   $('#clockBtn').onclick = openTime;
@@ -593,4 +665,4 @@ boot().catch((e) => { console.error(e); $('#loadMsg').textContent = 'Failed to l
 
 // Debug/testing hook
 const tour = new Tour({ open: (k) => (k === 'settings' ? openSettings() : openShows()), closeSheet: () => closeSheet() });
-window.__sky = { startTour: () => tour.start(), toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime, openShows, playShow: (id, ch) => playShow(SHOWS.find((s) => s.id === id), ch), get player() { return player; } };
+window.__sky = { startTour: () => tour.start(), get guide() { return guide; }, progress, celebrate, timeTravel, toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime, openShows, playShow: (id, ch) => playShow(SHOWS.find((s) => s.id === id), ch), get player() { return player; } };

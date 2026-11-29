@@ -135,7 +135,7 @@ export class Satellites {
   }
 }
 
-function inShadow(p, sun) {
+export function inShadow(p, sun) {
   // Cylindrical Earth-shadow model
   const sl = Math.hypot(...sun); const s = sun.map((x) => x / sl);
   const d = p[0] * s[0] + p[1] * s[1] + p[2] * s[2];

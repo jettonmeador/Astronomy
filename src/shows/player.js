@@ -344,6 +344,7 @@ export class ShowPlayer {
     const stars = '⭐'.repeat(score) + '☆'.repeat(questions.length - score);
     box.innerHTML = `<div class="qz-score">${stars}</div><div class="qz-q">You got ${score} of ${questions.length}!</div><p>${score === questions.length ? 'Perfect score. You’re ready to show your friends.' : 'Nice work. Replay any chapter with the ⏮ ⏭ buttons.'}</p><button class="btn primary qz-next">Continue</button>`;
     if (score === questions.length) this.music.sting();
+    this.host.onQuiz?.(this.show, score, questions.length);
     await Promise.race([new Promise((r) => { box.querySelector('.qz-next').onclick = r; }), this.abortPromise]);
     box.classList.add('hidden'); this.check();
     return score;
@@ -352,6 +353,7 @@ export class ShowPlayer {
   async finale() {
     this.markChapter(this.show.chapters.length - 1);
     this.$('.sh-dots').querySelectorAll('i').forEach((d) => d.classList.add('done'));
+    this.host.onShowDone?.(this.show);
     const t = this.show.findTarget?.(this.host.sky);
     const box = this.$('.sh-quiz');
     box.innerHTML = `<div class="qz-score">🔭</div><div class="qz-q">${esc(this.show.title)}: complete</div><p>${esc(this.show.outro || 'Now go see it for yourself.')}</p>
