@@ -21,7 +21,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #liveDot.past { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
 #clockTxt, #skyState, #heading { white-space: nowrap; }
 #clockTxt { font-weight: 700; font-variant-numeric: tabular-nums; }
-.iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 18px; display: grid; place-items: center; padding: 0; }
+.iconbtn { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 18px; display: grid; place-items: center; padding: 0; }
 .iconbtn.sm { width: 34px; height: 34px; font-size: 15px; }
 
 /* banners */
@@ -204,7 +204,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #modeBtn .dots i.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
 
 /* ---------------- Observatory shows ---------------- */
-#showsBtn { width: auto; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; gap: 6px; display: flex; background: linear-gradient(135deg, rgba(124,255,196,0.25), rgba(111,211,255,0.25)); border-color: rgba(124,255,196,0.5); }
+#showsBtn { background: linear-gradient(135deg, rgba(124,255,196,0.22), rgba(111,211,255,0.18)); border-color: rgba(124,255,196,0.55); box-shadow: 0 0 14px rgba(124,255,196,0.25); }
+#topbar #searchBtn { margin-left: 0; }
 #app.in-show #topbar, #app.in-show #bottombar, #app.in-show #guide, #app.in-show #calib, #app.in-show #cam { display: none !important; }
 #app.in-show #skybg { opacity: 1 !important; background: radial-gradient(ellipse at 50% 120%, #0b1636 0%, #03050f 60%, #010208 100%) !important; }
 #show { position: absolute; inset: 0; z-index: 40; touch-action: none; }
@@ -276,5 +277,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .soon { opacity: 0.6; font-size: 13px; text-align: center; margin-top: 6px; }
 .ev-actions .btn.show-btn { background: linear-gradient(135deg, #ffd166, #ff9f6b); color: #1a0e00; border: 0; }
 #app.in-show #gl { display: block !important; }
-@media (max-width: 380px) { #showsBtn span { display: none; } #showsBtn { padding: 0; width: 40px; } }
 @media (max-width: 430px) { #skyState { display: none; } }
