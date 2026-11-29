@@ -528,12 +528,19 @@ function getPlayer() {
   return player;
 }
 function playShow(show, chapter = 0) { getPlayer().play(show, chapter); }
+// Planet shows get a little textured globe instead of an emoji (there's no emoji for most planets).
+const GLOBE = { mercury: 'mercury', moon: 'moon', mars: 'mars', jupiter: 'jupiter', saturn: 'saturn', uranus: 'uranus', neptune: 'neptune', venus: null, sun: null };
+function scIcon(s) {
+  if (!(s.id in GLOBE)) return `<span class="sc-big">${s.icon}</span>`;
+  const t = GLOBE[s.id];
+  return `<span class="sc-big sc-globe sc-${s.id}"${t ? ` style="background-image:url(textures/${t}.jpg)"` : ''}>${s.id === 'saturn' ? '<i class="sc-ring"></i>' : ''}</span>`;
+}
 function openShows() {
   const body = $('#sheet .sheet-body');
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎬</div><div><h2>Observatory</h2><div class="sub">Narrated, interactive shows on your own sky</div></div></div>
     ${progress.has('first-night') ? '' : `<h3>🌟 Your first night out</h3>${guide.pathHTML(progress.pathSteps())}`}
     <div class="sh-prog">🎬 ${progress.showsDone()} of ${progress.totalShows} shows finished · <button class="linkbtn" id="seeProg">My badges</button></div>
-    ${(state.kids ? [...GROUPS].sort((a, b) => (b[0].startsWith('Kids') ? 1 : 0) - (a[0].startsWith('Kids') ? 1 : 0)) : GROUPS).map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}"><span class="sc-big">${s.icon}</span><span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
+    ${(state.kids ? [...GROUPS].sort((a, b) => (b[0].startsWith('Kids') ? 1 : 0) - (a[0].startsWith('Kids') ? 1 : 0)) : GROUPS).map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}">${scIcon(s)}<span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
     <p class="soon">Turn your sound on 🔊</p></div>`;
   openSheet();
   guide.bindPath(body);
@@ -634,7 +641,7 @@ function chime() {
 }
 let peeked = false;
 function showPeek() {
-  if (peeked || state.showing || document.querySelector('#tour')) return; peeked = true;
+  if (peeked || state.showing || document.querySelector('#tour') || !$('#sheet').classList.contains('hidden')) return; peeked = true;
   let tn; try { tn = guide.tonightData(); } catch (e) { console.warn(e); return; }
   const top = tn.items.slice(0, 3).map((i) => i.kind === 'sat' ? `${i.title.replace(' flyover', '')} ${i.when}` : i.title.replace(/ (Moon|meteor shower)$/, (m) => m === ' Moon' ? ' Moon' : '')).join(' · ');
   if (!top) return;

@@ -425,3 +425,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #heading { flex: 0 100 auto; }
 /* Safari's toolbars cover part of 100vh: size the sheet to the visible area so its X stays on screen */
 .sheet { max-height: calc(100% - var(--safe-t) - 64px); max-height: min(78dvh, calc(100% - var(--safe-t) - 64px)); }
+/* textured planet globes on show cards */
+.sc-globe { width: 46px; height: 46px; flex: none; border-radius: 50%; background-size: 200% 100%; background-position: 30% 50%; position: relative; box-shadow: inset -10px -6px 16px rgba(0, 0, 0, 0.75), inset 3px 2px 6px rgba(255, 255, 255, 0.25), 0 0 14px rgba(124, 200, 255, 0.15); font-size: 0; justify-self: center; animation: globeSpin 40s linear infinite; }
+@keyframes globeSpin { to { background-position: -170% 50%; } }
+.sc-sun { background: radial-gradient(circle at 40% 38%, #fff6c8, #ffc34d 40%, #ff7a1a 75%, #c53b00); box-shadow: 0 0 18px 4px rgba(255, 170, 60, 0.55); animation: none; }
+.sc-venus { background: radial-gradient(circle at 38% 35%, #fff8dc, #f1d9a0 45%, #b8935a 85%); animation: none; }
+.sc-saturn { width: 40px; height: 36px; margin: 5px 3px; }
+.sc-ring { position: absolute; left: -12px; right: -12px; top: 50%; height: 12px; margin-top: -6px; border-radius: 50%; border: 3px solid rgba(230, 205, 150, 0.85); transform: rotate(-18deg); box-shadow: 0 0 2px rgba(0,0,0,.5); }
