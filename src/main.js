@@ -64,14 +64,14 @@ const now = () => new Date(Date.now() + state.timeOffset);
 // ---------------------------------------------------------------- start / permissions
 async function start(withCamera) {
   const pOri = Attitude.requestPermission(); // must be called synchronously inside the tap on iOS
-  const pCam = withCamera ? startCamera() : Promise.resolve(false);
+  const pCam = withCamera && store.get('camera', true) ? startCamera() : Promise.resolve(false);
   requestLocation();
   $('#intro').classList.add('hidden');
   state.started = true;
   const okOri = await pOri;
   attitude.start();
-  state.camOn = await pCam;
-  if (!state.camOn && withCamera) toast('Camera unavailable, showing the sky map instead.');
+  state.camOn = await pCam; updateCamBtn();
+  if (!state.camOn && withCamera && store.get('camera', true)) toast('Camera unavailable, showing the sky map instead.');
   setTimeout(() => {
     if (!attitude.hasSensors) { attitude.manualLocked = true; attitude.source = 'manual'; toast(okOri ? 'No motion sensors found. Drag to look around, pinch to zoom.' : 'Motion access was declined. Drag to look around.', 4000); }
     else if (attitude.source === 'relative') toast('Your browser does not give a compass heading. Use 🎯 Align to line up the sky.', 5000);
@@ -85,6 +85,28 @@ async function startCamera() {
     video.classList.add('on'); $('#skybg').style.opacity = 0;
     return true;
   } catch { return false; }
+}
+
+function stopCamera() {
+  const st = video.srcObject; if (st) st.getTracks().forEach((t) => t.stop());
+  video.srcObject = null; video.classList.remove('on'); $('#skybg').style.opacity = 1;
+  state.camOn = false; paintSkyBg();
+}
+async function toggleCamera() {
+  if (state.camOn) {
+    stopCamera(); store.set('camera', false);
+    if (state.mode === 'off') setMode('lite');
+    toast('Camera off: showing the sky map. Move your phone to look around.', 3000);
+  } else {
+    $('#camBtn .cam-txt').textContent = 'Starting…';
+    state.camOn = await startCamera(); store.set('camera', true);
+    if (!state.camOn) toast('Could not start the camera. Check camera permission for this site.', 4000);
+  }
+  updateCamBtn();
+}
+function updateCamBtn() {
+  const b = $('#camBtn'); b.classList.toggle('on', state.camOn); b.setAttribute('aria-pressed', state.camOn);
+  b.querySelector('.cam-txt').textContent = state.camOn ? 'Camera on' : 'Camera off';
 }
 
 function requestLocation() {
@@ -134,6 +156,7 @@ function loop(t) {
   attitude.tick(dt);
   const w = W(), h = H(), dpr = Math.min(window.devicePixelRatio || 1, state.mode === '3d' ? 2 : 1.5);
   scene.setView(attitude.q, cameraFov(), w, h, dpr);
+  scene.planetarium = !state.camOn;
   if (state.mode !== 'off') scene.render(dt);
   overlay.resize(w, h, Math.min(window.devicePixelRatio || 1, 2));
   overlay.draw(scene.camera, state.mode, { dt, selected: state.selected, target: state.target, calibrating: state.calibrating, layers: state.layers, selectedId: state.selected?.id });
@@ -144,7 +167,8 @@ function loop(t) {
 
 function paintSkyBg() {
   const s = sky.sunAlt; let stops;
-  if (s > 5) stops = [[0, '#2a6fd6'], [1, '#9cc8f5']];
+  // Sky map: keep daytime dark enough that stars stay visible, with a hint of blue sky.
+  if (s > 5) stops = [[0, '#0a1740'], [0.7, '#173a85'], [1, '#2c5fb0']];
   else if (s > -6) stops = [[0, '#1b2d6b'], [0.7, '#c2577a'], [1, '#ffb56b']];
   else if (s > -12) stops = [[0, '#060c2a'], [1, '#283a7a']];
   else stops = [[0, '#01020a'], [1, '#0a1233']];
@@ -189,6 +213,7 @@ function updateGuide(v) {
 
 // ---------------------------------------------------------------- interactions
 function setMode(m) {
+  if (m === 'off' && state.started && !state.camOn) toast('Camera and overlay are both off. Turn one on to see the sky.', 3000);
   state.mode = m; store.set('mode', m); scene.setMode(m);
   app.classList.remove('mode-off', 'mode-lite', 'mode-3d'); app.classList.add('mode-' + m);
   document.querySelectorAll('#modeSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-checked', b.dataset.mode === m); });
@@ -474,6 +499,8 @@ function bindUI() {
   $('#clockBtn').onclick = openTime;
   $('#calibBtn').onclick = openCalibrate;
   $('#shutterBtn').onclick = shoot;
+  $('#camBtn').onclick = toggleCamera;
+  updateCamBtn();
   $('#sheet .sheet-close').onclick = closeSheet;
   $('#backdrop').onclick = closeSheet;
   $('#event .ev-close').onclick = closeInfo;
@@ -499,4 +526,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 boot().catch((e) => { console.error(e); $('#loadMsg').textContent = 'Failed to load: ' + e.message; });
 
 // Debug/testing hook
-window.__sky = { get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime };
+window.__sky = { toggleCamera, get sky() { return sky; }, get state() { return state; }, get attitude() { return attitude; }, get sats() { return sats; }, setTarget: (id) => setTarget(sky.byId.get(id)), showInfo: (id) => showInfo(sky.byId.get(id)), identify, shoot, setMode, openSearch, openCalibrate, openSettings, openTime };

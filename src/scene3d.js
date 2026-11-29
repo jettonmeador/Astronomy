@@ -226,7 +226,7 @@ export class SkyScene {
     this.lineMat.opacity = heavy ? 0.45 : 0.3;
     this.grid.visible = this.layers.grid;
     this.ecliptic.visible = this.layers.ecliptic && heavy;
-    this.ground.visible = heavy || opts.ground; this.horizon.visible = true;
+    this.ground.visible = heavy || opts.ground || this.planetarium; this.horizon.visible = true;
     this.dsoGroup.visible = heavy && this.layers.dso;
     for (const sp of this.dsoSprites) { const w = Math.max(this.pxToWorld(18, R_SKY), 2 * R_SKY * Math.tan(sp.userData.sizeDeg * D2R / 2)); sp.scale.setScalar(w); }
     this.satPoints.visible = this.layers.sats; this.trailGroup.visible = this.layers.sats && heavy;

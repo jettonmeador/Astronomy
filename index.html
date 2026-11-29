@@ -50,10 +50,13 @@
     <!-- bottom controls -->
     <div id="bottombar">
       <button id="searchBtn" class="roundbtn" aria-label="Search"><span>🔍</span><small>Find</small></button>
-      <div id="modeSeg" role="radiogroup" aria-label="Overlay">
-        <button data-mode="off" role="radio">Off</button>
-        <button data-mode="lite" role="radio">Lite</button>
-        <button data-mode="3d" role="radio">3D</button>
+      <div id="modeWrap">
+        <button id="camBtn" class="campill" aria-pressed="true"><span class="cam-ic">📷</span><span class="cam-txt">Camera on</span></button>
+        <div id="modeSeg" role="radiogroup" aria-label="Overlay">
+          <button data-mode="off" role="radio">Off</button>
+          <button data-mode="lite" role="radio">Lite</button>
+          <button data-mode="3d" role="radio">3D</button>
+        </div>
       </div>
       <button id="shutterBtn" class="shutter" aria-label="Take photo"><span></span></button>
       <button id="calibBtn" class="roundbtn" aria-label="Align compass"><span>🎯</span><small>Align</small></button>
