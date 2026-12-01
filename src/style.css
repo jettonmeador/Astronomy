@@ -452,3 +452,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #event .ev-actions { left: 50%; right: auto; width: 680px; transform: translateX(-50%); }
   #peek, #guide, #calib, #headsup { left: 50%; right: auto; width: 560px; transform: translateX(-50%); }
 }
+
+/* optional email signup (news.js) */
+.news p { font-size: 13px; opacity: 0.8; margin: 6px 0 10px; }
+.news-shows { margin-top: 18px; padding: 14px; border-radius: 14px; background: rgba(111, 211, 255, 0.07); border: 1px solid rgba(111, 211, 255, 0.25); }
+.news-h { font-weight: 700; font-size: 15px; }
+.news-form { display: flex; flex-direction: column; gap: 10px; }
+.news-form input[type=email] { width: 100%; background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font-size: 16px; user-select: text; -webkit-user-select: text; }
+.news-form input[type=email]:focus { outline: none; border-color: var(--acc2); }
+.news-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.news-consent { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.35; opacity: 0.9; }
+.news-consent input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--acc); }
+.news-consent a { color: var(--acc2); }
+.news .news-kids { margin: 0; color: var(--gold); opacity: 1; }
+.news-go:disabled { opacity: 0.6; }
+.news .news-msg { margin: 8px 0 0; min-height: 0; color: var(--acc); opacity: 1; }
+.news .news-msg:empty { display: none; }
+.news .news-msg.bad { color: #ff9b9b; }
+.news .news-ok { opacity: 1; }
+.news .linkbtn { font-size: 13px; padding: 0; }

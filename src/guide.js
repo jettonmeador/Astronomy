@@ -2,6 +2,7 @@
 import { tonight, calendar, icsFor, visiblePasses, moonIcon } from './skyplan.js';
 import { BADGES } from './progress.js';
 import { esc, store } from './util.js';
+import { newsHTML, bindNews } from './news.js';
 
 const TABS = [['tonight', '🌙', 'Tonight'], ['events', '📅', 'Events'], ['progress', '🏆', 'Progress'], ['alerts', '🔔', 'Alerts']];
 const ALERT_KINDS = [['sat', '🛰️', 'Space station flyovers', 'ISS and Tiangong passes you can see'], ['meteor', '☄️', 'Meteor showers', 'The night of each peak'],
@@ -131,7 +132,9 @@ export class SkyGuide {
       <p class="fine" id="alCount"></p>
       <h3>While the app is open</h3>
       <label class="toggle"><span>🛰️ Heads-up 10 minutes before a flyover</span><input type="checkbox" data-k="heads" ${A.heads ? 'checked' : ''}></label>
-      <p class="fine">Space station times shift a little as their orbits change, so re-add flyovers every week or so. Push notifications will come with the App Store version.</p>`;
+      <p class="fine">Space station times shift a little as their orbits change, so re-add flyovers every week or so. Push notifications will come with the App Store version.</p>
+      ${newsHTML('alerts', { kids: this.ctx.state.kids })}`;
+    bindNews(el, { kids: this.ctx.state.kids, toast: this.ctx.toast });
     el.querySelectorAll('[data-k]').forEach((c) => c.onchange = () => { A[c.dataset.k] = c.checked; store.set('alerts', A); if (c.dataset.k === 'heads' && c.checked && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); count(); });
     const count = () => { const n = this.alertEvents().length; el.querySelector('#alCount').textContent = n ? `${n} upcoming alerts selected.` : 'Nothing selected.'; };
     count();
