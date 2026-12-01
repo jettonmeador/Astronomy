@@ -2,6 +2,7 @@ import './style.css';
 import { Sky, PLANETS } from './astro.js';
 import { Satellites, inShadow } from './sats.js';
 import { SkyGuide } from './guide.js';
+import { newsHTML, bindNews, newsNudgeHidden } from './news.js';
 import { Progress } from './progress.js';
 import { setShadowFn } from './skyplan.js';
 import { downloadAll, offlineReady } from './offline.js';
@@ -446,6 +447,7 @@ function openSettings() {
     <h3>Offline</h3>
     <p id="offTxt">${offlineReady() ? `✅ Ready offline: every show, narration and star map is saved on this device (${new Date(offlineReady().at).toLocaleDateString()}).` : 'Save everything (about 10 MB) so shows and narration work in a dark field with no signal.'}</p>
     <button class="btn" id="offBtn">${offlineReady() ? '🔄 Update offline copy' : '📥 Download for offline'}</button><div class="offbar hidden"><i></i></div>
+    <h3>📬 News & new shows</h3>${newsHTML('settings', { kids: state.kids })}
     <h3>Help</h3><button class="btn" id="tourAgain">✨ Take the tour again</button>
     <h3>About</h3>
     <div class="about"><div class="about-brand"><b>SkyLens <span>AR</span></b><small>Version ${__APP_VERSION__}</small></div>
@@ -481,6 +483,7 @@ function openSettings() {
   };
   body.querySelector('#tourAgain').onclick = () => { closeSheet(); setTimeout(() => tour.start(), 300); };
   body.querySelector('#gps').onclick = () => { requestLocation(); toast('Asking for GPS…'); };
+  bindNews(body, { kids: state.kids, toast });
 }
 
 function openTime() {
@@ -552,9 +555,9 @@ function openShows() {
     ${progress.has('first-night') ? '' : `<h3>🌟 Your first night out</h3>${guide.pathHTML(progress.pathSteps())}`}
     <div class="sh-prog">🎬 ${progress.showsDone()} of ${progress.totalShows} shows finished · <button class="linkbtn" id="seeProg">My badges</button></div>
     ${(state.kids ? [...GROUPS].sort((a, b) => (b[0].startsWith('Kids') ? 1 : 0) - (a[0].startsWith('Kids') ? 1 : 0)) : GROUPS).map(([g, list]) => `<h3>${esc(g)}</h3><div class="show-list">${list.map((s) => { const pr = progress.p.shows[s.id] || {}; return `<button class="show-card ${pr.done ? 'watched' : ''}" data-show="${s.id}">${scIcon(s)}<span><h4>${esc(s.title)}</h4><div class="sc-sub">${esc(s.subtitle)}</div><div class="sc-meta">${pr.done ? '✓ Watched · ' : ''}${s.chapters.length} chapters · about ${s.minutes} min${pr.total ? ` · quiz ${'⭐'.repeat(pr.best)}${'☆'.repeat(pr.total - pr.best)}` : ' · quiz'}</div></span><span class="sc-play">▶</span></button>`; }).join('')}</div>`).join('')}
-    <p class="soon">Turn your sound on 🔊</p></div>`;
+    <p class="soon">Turn your sound on 🔊</p>${state.kids || newsNudgeHidden() ? '' : newsHTML('shows')}</div>`;
   openSheet();
-  guide.bindPath(body);
+  guide.bindPath(body); bindNews(body, { toast });
   body.querySelector('#seeProg').onclick = () => guide.open('progress');
   body.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => playShow(SHOWS.find((s) => s.id === b.dataset.show)));
 }
