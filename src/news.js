@@ -11,6 +11,8 @@ export const newsNudgeHidden = () => store.get('newsNudgeOff', false) || !!newsJ
 
 // where: 'settings' | 'alerts' | 'shows'. kids: show the "ask a grown-up" line.
 export function newsHTML(where, { kids = false } = {}) {
+  // Kids mode: no signup form at all (COPPA). Grown-ups turn kids mode off in Settings to see it.
+  if (kids) return where === 'shows' ? '' : `<div class="news news-${where}" data-news="${where}">${where === 'alerts' ? '<h3>📬 By email</h3>' : ''}<p class="news-kids">🧒 Email updates are for grown-ups. A parent or teacher can sign up by turning off Kids mode in ⚙️ Settings.</p></div>`;
   const j = newsJoined();
   const head = where === 'shows'
     ? `<div class="news-h">📬 Want to hear when new shows arrive?</div>`
@@ -20,12 +22,11 @@ export function newsHTML(where, { kids = false } = {}) {
       <button class="linkbtn news-again">Use a different email</button></div>`;
   }
   return `<div class="news news-${where}" data-news="${where}">${head}
-    <p>Get an email when new shows arrive, plus launch news for the App Store version. A few emails a year, no spam, unsubscribe anytime. You don’t need this to use SkyLens.</p>
+    <p><b>For grown-ups (parents, teachers and stargazers):</b> get an email when new shows arrive, plus launch news for the App Store version. A few emails a year, no spam, unsubscribe anytime. You don’t need this to use SkyLens.</p>
     <form class="news-form" novalidate>
       <input type="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-label="Email address" required>
       <input class="news-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <label class="news-consent"><input type="checkbox" name="consent"><span>Yes, email me SkyLens news. I’ve read the <a href="${PRIVACY}" target="_blank" rel="noopener">privacy policy</a>.</span></label>
-      ${kids ? '<p class="news-kids">🧒 Kids: please ask a grown-up before signing up.</p>' : ''}
+      <label class="news-consent"><input type="checkbox" name="consent"><span>I’m an adult (18+), and it’s OK to email me SkyLens news. I’ve read the <a href="${PRIVACY}" target="_blank" rel="noopener">privacy policy</a>.</span></label>
       <button class="btn primary news-go" type="submit">Keep me posted</button>
     </form>
     <p class="news-msg" role="status" aria-live="polite"></p>
