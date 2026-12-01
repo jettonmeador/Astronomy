@@ -1,0 +1,31 @@
+name: Record walk-through narration
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['walkthrough/lines.json', 'walkthrough/voice.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Record narration with ElevenLabs
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+        run: node walkthrough/voice.mjs
+      - name: Commit the clips back to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add walkthrough/audio
+          git diff --cached --quiet || git commit -m "Record walk-through narration [skip ci]"
+          git push

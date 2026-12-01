@@ -1,0 +1,134 @@
+[
+ {
+  "id": "c01",
+  "text": "Welcome to the take-home walk-through. In the session, you saw how one paragraph, typed before breakfast, turned into an astronomy app with forty-eight narrated lessons. Now it's your turn, at your own pace."
+ },
+ {
+  "id": "c02",
+  "text": "This video follows the same six steps from the session: Spark, Brief, Draft, Feedback, Learning, and Launch. We'll build a small, real learning app together, from a blank page to something you could hand to a new hire. Pause whenever you like, and do each step with your own idea before you move on."
+ },
+ {
+  "id": "c03",
+  "text": "First, what you need. One: an AI assistant that can build and preview small apps. Claude, ChatGPT, and Gemini all can. Look for a feature that shows your app running beside the chat. Depending on the tool, it's called artifacts, canvas, or a preview."
+ },
+ {
+  "id": "c04",
+  "text": "A free account is enough to try this. A paid plan gives you longer conversations and more capable models, which helps once your app grows."
+ },
+ {
+  "id": "c05",
+  "text": "Two: a phone, so you can test the app where it will really be used. Three: your workbook from the session, or any notebook. And four: about an hour. You don't need to know how to code, and you don't need to install anything."
+ },
+ {
+  "id": "c06",
+  "text": "One honest note before we start. For this walk-through, the prompts were sent to Claude. Other assistants follow the same steps, but they'll build something different, and even the same assistant gives different results on different days. That's normal. The steps are what matter: a clear brief, a real test, and one specific fix at a time."
+ },
+ {
+  "id": "c07",
+  "text": "Step one: Spark. Here's our problem. New hires see a fire safety slide on day one, and by week three, nobody remembers how to use a fire extinguisher. The poster on the wall has tiny text, and nobody reads it in an emergency."
+ },
+ {
+  "id": "c08",
+  "text": "Who is it for? A new hire, standing in a hallway, holding a phone, maybe a little nervous. Write that down. Who it's for, and where they'll be, shapes every decision that follows."
+ },
+ {
+  "id": "c09",
+  "text": "Step two: Brief. Here's our paragraph, written with the four-part template from the session."
+ },
+ {
+  "id": "c10",
+  "text": "The thing: a fire extinguisher job aid for new hires, built around the PASS method."
+ },
+ {
+  "id": "c11",
+  "text": "The feel: calm, and simple enough to use with one hand, under stress."
+ },
+ {
+  "id": "c12",
+  "text": "The features: the four steps, a quick safety check before you start, and a way to practice."
+ },
+ {
+  "id": "c13",
+  "text": "And the priorities, in order: accurate, readable at a glance, and fast. We also added one line at the end: build it as a single web page I can open on my phone. That keeps things simple. Then, hit send."
+ },
+ {
+  "id": "c14",
+  "text": "Step three: Draft. A minute or two later, version one appears. Don't judge it from your chair. Open it on your phone, and use it the way your learner would."
+ },
+ {
+  "id": "c15",
+  "text": "Here's what came back: a title, the four PASS steps as cards, and a practice section. It's a real start."
+ },
+ {
+  "id": "c16",
+  "text": "Now write three lists. What works: the steps are correct, and the colors are clear. What's confusing: there's a lot of text, and it's hard to tell which step you're on. What's missing: there's nothing about whether you should fight the fire at all."
+ },
+ {
+  "id": "c17",
+  "text": "That last one matters. A good job aid tells you when not to use it. That's exactly the kind of thing your expertise catches, and the AI won't always think to ask about."
+ },
+ {
+  "id": "c18",
+  "text": "Step four: Feedback. Turn each reaction into one fix, in plain words. Here's the first one, using the pattern from the session. When I opened the app, I expected one step at a time, but all four were on one long page. Please show one step per screen, with big next and back buttons, and a progress bar."
+ },
+ {
+  "id": "c19",
+  "text": "Send it, and test again. Now it's one step per screen, with a clear progress bar. Much easier with one hand."
+ },
+ {
+  "id": "c20",
+  "text": "Second fix, in its own message. Before the steps, add a quick safety check. Is the fire small? Has someone raised the alarm? Do you have a clear exit? If any answer is no, tell the person to leave and call for help."
+ },
+ {
+  "id": "c21",
+  "text": "And there it is. Answer no, and the app tells you to get out. One fix per message keeps each change small, and easy to check."
+ },
+ {
+  "id": "c22",
+  "text": "If something breaks along the way, and sometimes it will, describe what you saw, in plain words. Paste in any error message. Or simply say: that last change broke the back button, please fix it. You never need to fix the code yourself."
+ },
+ {
+  "id": "c23",
+  "text": "Step five: Learning. Right now we have a good job aid. Let's make it a learning product. From the menu in your workbook, we'll pick two layers: a quick check, and go do it now."
+ },
+ {
+  "id": "c24",
+  "text": "Here's the prompt. Add a three-question quick check after the steps, with instant feedback that explains each answer. Then add a final screen called, go find it now, that asks the learner to find the nearest extinguisher, check that the gauge is in the green, and note where it is."
+ },
+ {
+  "id": "c25",
+  "text": "The quick check gives feedback right away, including why a wrong answer is wrong. That explanation is where the learning happens."
+ },
+ {
+  "id": "c26",
+  "text": "And the last screen sends the learner out into the real building. That's transfer: the moment the app stops being content, and becomes practice in the real world."
+ },
+ {
+  "id": "c27",
+  "text": "Notice we added this as one small pilot. In your own build, get one lesson right first, and only then ask for more. When the pilot is good, you can simply say: you can continue."
+ },
+ {
+  "id": "c28",
+  "text": "Step six: Launch. Start by asking the AI: what couldn't you test? Here, it said it couldn't try the app on a real phone, and couldn't confirm the guidance matches our own site's fire plan."
+ },
+ {
+  "id": "c29",
+  "text": "Then run the guardrails. Is the content verified? Have your safety officer, or another expert, review it. Is it accessible, with large text and good contrast, and does it work without sound? Is there any private data in it? There shouldn't be. Is all the media licensed? And does it fit your organization's AI policy? If you're not sure, now is the time to find your partner in IT."
+ },
+ {
+  "id": "c30",
+  "text": "To share it, most assistants give you a link you can send, or a file you can download. When you're ready for something more permanent, ask your AI to walk you through free hosting, like GitHub Pages. It will guide you step by step."
+ },
+ {
+  "id": "c31",
+  "text": "Then follow your seven-day plan. Day one, the brief. Day two, put it in one real learner's hands, and watch, without explaining. Days three to six, one fix at a time. Day seven, decide: scale it, or stop. Both are wins."
+ },
+ {
+  "id": "c32",
+  "text": "That's the whole process. One paragraph, a real test, and one clear fix at a time. Your first version won't be perfect, and it doesn't need to be. It just needs to exist."
+ },
+ {
+  "id": "c33",
+  "text": "So pause this video, open your workbook, and write your paragraph. Then, go build something."
+ }
+]
