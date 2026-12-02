@@ -1,0 +1,6 @@
+# The DevLearn 2027 kit moved to skylensar.com (2026-12-02). Upload this as
+# skylensar.app/public_html/DevLearn2027/.htaccess so old links keep working.
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+</IfModule>
+RedirectMatch 301 ^/DevLearn2027/?(.*)$ https://skylensar.com/DevLearn2027/$1
