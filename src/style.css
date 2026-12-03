@@ -471,3 +471,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .news .news-msg.bad { color: #ff9b9b; }
 .news .news-ok { opacity: 1; }
 .news .linkbtn { font-size: 13px; padding: 0; }
+
+/* location warning banner */
+#locWarn { border-color: rgba(255, 120, 90, 0.7); }
+#locWarn .lw-t { font-weight: 700; color: #ffb199; }
+#locWarn .lw-s { font-size: 13px; }
+#guide:not(.hidden) ~ #locWarn, #calib:not(.hidden) ~ #locWarn, #app.in-show #locWarn { display: none !important; }
+.loc-res { display: block; width: 100%; text-align: left; margin-top: 6px; }
+.warnbox { border: 1px solid rgba(255, 120, 90, 0.6); background: rgba(255, 120, 90, 0.1); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+.loc-form { display: flex; flex-direction: column; gap: 8px; }
+.loc-form input { width: 100%; }

@@ -47,6 +47,14 @@
       <button id="calibCancel" class="iconbtn sm" aria-label="Cancel">✕</button>
     </div>
 
+    <!-- location warning: shown while the app only has a rough guess of where you are -->
+    <div id="locWarn" class="banner hidden">
+      <div style="font-size:24px">📍</div>
+      <div class="grow"><div class="lw-t">Location unknown</div><div class="muted lw-s">The sky will be misplaced until the app knows where you are.</div></div>
+      <button id="locFix" class="btn primary sm">Fix</button>
+      <button id="locOk" class="iconbtn sm hidden" aria-label="This is right">✓</button>
+    </div>
+
     <div id="toast" class="hidden"></div>
     <button id="peek" class="hidden"></button>
     <div id="headsup" class="banner hidden"><div class="hu-ic">🛰️</div><div class="grow"><div id="huName"></div><div id="huHint" class="muted"></div></div><button id="huFind" class="btn primary sm">Find it</button><button id="huClose" class="iconbtn sm" aria-label="Dismiss">✕</button></div>
