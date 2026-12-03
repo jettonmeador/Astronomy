@@ -85,7 +85,7 @@ const now = () => new Date(Date.now() + state.timeOffset);
 async function start(withCamera) {
   const pOri = Attitude.requestPermission(); // must be called synchronously inside the tap on iOS
   const pCam = withCamera && store.get('camera', true) ? startCamera() : Promise.resolve(false);
-  requestLocation();
+  if (!isPinned(state.loc)) requestLocation();
   $('#intro').classList.add('hidden');
   setTimeout(() => { $('#intro').classList.add('gone'); splash?.stop(); splash = null; }, 700);
   state.started = true;
@@ -132,22 +132,27 @@ function updateCamBtn() {
   b.querySelector('.state').textContent = state.camOn ? 'ON' : 'OFF';
 }
 
-// GPS with a fallback: a quick high-accuracy fix, then a coarse (Wi-Fi/cell) fix if that times out.
-// Without a real location the whole sky is rotated (a 10° longitude error moves everything by several degrees),
-// so a missing location is shown as a persistent banner rather than a passing toast.
+// Location. A place the user picked (town search or coordinates) is "pinned" and is never replaced by the
+// browser's guess, because browser location can be badly off (rural users often get an IP/Wi-Fi fix that is
+// hours away). Browser fixes record their accuracy; a coarse one shows the banner so the user can correct it.
+// Without a good location the whole sky is rotated (1° of latitude/longitude ≈ 1° of sky).
+const COARSE_M = 3000;
+const locDoubtful = () => !state.loc || (state.loc.src === 'gps' && state.loc.acc > COARSE_M && !state.loc.confirmed);
+const isPinned = (l) => l && (l.src === 'search' || l.src === 'manual');
 function requestLocation(manual) {
   if (!navigator.geolocation) { state.locStatus = 'unsupported'; updateLocWarn(); return; }
   state.locStatus = 'asking';
   const ok = (p) => {
-    const loc = { lat: p.coords.latitude, lon: p.coords.longitude, elev: p.coords.altitude || 0, src: 'gps', at: Date.now() };
-    setLocation(loc); state.locStatus = 'ok';
-    if (manual) toast(`📍 Location set (${fmtNum(loc.lat, 2)}°, ${fmtNum(loc.lon, 2)}°)`);
+    const loc = { lat: p.coords.latitude, lon: p.coords.longitude, elev: p.coords.altitude || 0, src: 'gps', acc: Math.round(p.coords.accuracy || 0), at: Date.now() };
+    state.locStatus = 'ok'; setLocation(loc);
+    nameFix(loc);
+    if (manual) toast(loc.acc > COARSE_M ? `📍 Your browser's fix is only good to about ${fmtKm(loc.acc)}. Pick your town if it's wrong.` : `📍 Location set (±${fmtKm(loc.acc)})`, 4500);
     if (document.querySelector('#sheet:not(.hidden) .loc-sheet')) openLocation();
   };
   const fail = (err) => {
     state.locStatus = err && err.code === 1 ? 'denied' : 'failed';
     updateLocWarn();
-    if (manual) toast(state.locStatus === 'denied' ? 'Location permission is blocked for this site. See the steps below, or type your town.' : 'Could not get a GPS fix. Type your town instead.', 5000);
+    if (manual) toast(state.locStatus === 'denied' ? 'Location permission is blocked for this site. See the steps below, or pick your town.' : 'Could not get a GPS fix. Pick your town instead.', 5000);
     if (document.querySelector('#sheet:not(.hidden) .loc-sheet')) openLocation();
   };
   navigator.geolocation.getCurrentPosition(ok, (err) => {
@@ -155,19 +160,45 @@ function requestLocation(manual) {
     navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 20000, maximumAge: 3600000 });
   }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 600000 });
 }
+const fmtKm = (m) => (m >= 1000 ? `${fmtNum(m / 1000, m < 10000 ? 1 : 0)} km` : `${Math.round(m)} m`);
+// Put a town name on a browser fix so a wrong one is obvious ("near Dallas, Texas").
+async function nameFix(loc) {
+  try {
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${loc.lat.toFixed(3)}&longitude=${loc.lon.toFixed(3)}&localityLanguage=en`);
+    const j = await r.json();
+    const town = j.city || j.locality; if (!town) return;
+    if (state.loc !== loc) return;
+    loc.name = `${town}${j.principalSubdivision ? ', ' + j.principalSubdivision : ''}${j.countryCode ? ', ' + j.countryCode : ''}`;
+    store.set('loc', loc); updateLocWarn();
+    if (document.querySelector('#sheet:not(.hidden) .loc-sheet')) openLocation();
+  } catch { /* offline: coordinates only */ }
+}
 function setLocation(loc) {
   state.loc = loc; store.set('loc', loc);
   sky.setObserver(loc.lat, loc.lon, loc.elev || 0); updateDeclination(); forceUpdate(); updateLocWarn();
 }
+function locLabel(l) {
+  if (!l) return 'Not set: using a rough guess, so the sky will be off.';
+  const where = l.name ? esc(l.name) : `${fmtNum(l.lat, 3)}°, ${fmtNum(l.lon, 3)}°`;
+  if (isPinned(l)) return `${where} · picked by you`;
+  return `${l.name ? 'near ' : ''}${where} · from your browser${l.acc ? ` (±${fmtKm(l.acc)})` : ''}`;
+}
 function updateLocWarn() {
   const el = $('#locWarn'); if (!el) return;
-  const show = state.started && !state.loc && state.locStatus !== 'asking';
+  const l = state.loc;
+  const coarse = l && l.src === 'gps' && l.acc > COARSE_M && !l.confirmed;
+  const show = state.started && ((!l && state.locStatus !== 'asking') || coarse);
   const was = !el.classList.contains('hidden');
   el.classList.toggle('hidden', !show);
   if (was && !show) setTimeout(showPeek, 800);
-  if (show) el.querySelector('.lw-s').textContent = state.locStatus === 'denied'
-    ? 'Location is blocked, so the sky is drawn for a rough guess and will look shifted. Tap Fix.'
-    : 'No GPS yet, so the sky is drawn for a rough guess and will look shifted. Tap Fix.';
+  if (!show) return;
+  el.querySelector('.lw-t').textContent = coarse ? 'Is this where you are?' : 'Location unknown';
+  el.querySelector('.lw-s').textContent = coarse
+    ? `Your browser says you're ${l.name ? 'near ' + l.name : `at ${fmtNum(l.lat, 2)}°, ${fmtNum(l.lon, 2)}°`} (±${fmtKm(l.acc)}). Wrong? Tap Fix to pick your town.`
+    : state.locStatus === 'denied'
+      ? 'Location is blocked, so the sky is drawn for a rough guess and will look shifted. Tap Fix to pick your town.'
+      : 'No location yet, so the sky is drawn for a rough guess and will look shifted. Tap Fix to pick your town.';
+  el.querySelector('#locOk').classList.toggle('hidden', !coarse);
 }
 function locationHelpHTML() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -176,17 +207,43 @@ function locationHelpHTML() {
     ? `<div class="warnbox"><b>Location is blocked for this site.</b> On iPhone: tap <b>aA</b> (or the ☰ icon) in Safari's address bar → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>. If that's already set, open the Settings app → <b>Privacy &amp; Security</b> → <b>Location Services</b> → <b>Safari Websites</b> → <b>While Using the App</b>. Then tap Use GPS again.</div>`
     : `<div class="warnbox"><b>Location is blocked for this site.</b> Tap the icon at the left of the address bar → <b>Permissions</b> (or Site settings) → <b>Location</b> → <b>Allow</b>, then tap Use GPS again.</div>`;
 }
+function defaultCountry() {
+  const m = /-([A-Z]{2})\b/.exec(navigator.language || ''); const code = m ? m[1] : 'US';
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code; } catch { return code; }
+}
+// "United States" / "usa" / "US" -> "US" (null if unknown)
+function countryCode(txt) {
+  const t = (txt || '').trim().toLowerCase().replace(/\./g, ''); if (!t) return null;
+  if (/^[a-z]{2}$/.test(t)) return t.toUpperCase();
+  if (['usa', 'america', 'united states of america'].includes(t)) return 'US';
+  if (['uk', 'england', 'scotland', 'wales', 'great britain', 'britain'].includes(t)) return 'GB';
+  try {
+    const dn = new Intl.DisplayNames(['en'], { type: 'region' });
+    for (let i = 65; i < 91; i++) for (let j = 65; j < 91; j++) {
+      const c = String.fromCharCode(i, j); let n; try { n = dn.of(c); } catch { continue; }
+      if (n && n !== c && n.toLowerCase() === t) return c;
+    }
+  } catch { /* old browser */ }
+  return null;
+}
 function openLocation() {
   const body = $('#sheet .sheet-body');
   const loc = state.loc || { lat: sky.lat, lon: sky.lon };
-  const cur = state.loc ? `${state.loc.name ? esc(state.loc.name) + ' · ' : ''}${fmtNum(state.loc.lat, 3)}°, ${fmtNum(state.loc.lon, 3)}° ${state.loc.src === 'gps' ? '(GPS)' : ''}` : '<b style="color:#ffb199">Not set: using a rough guess, so the sky will be off.</b>';
-  body.innerHTML = `<div class="set loc-sheet"><div class="card-head"><div class="badge">📍</div><div><h2>Your location</h2><div class="sub">Every position in the sky depends on where you're standing.</div></div></div>
-    <p>Now: ${cur}</p>
+  const last = store.get('locForm', null) || { town: '', region: '', country: defaultCountry() };
+  body.innerHTML = `<div class="set loc-sheet"><div class="card-head"><div class="badge">📍</div><div><h2>Your location</h2><div class="sub">Every position in the sky depends on where you're standing. Picking your town is the most reliable way.</div></div></div>
+    <p>Now: <b${state.loc && !(state.loc.src === 'gps' && state.loc.acc > COARSE_M) ? '' : ' style="color:#ffb199"'}>${locLabel(state.loc)}</b></p>
     ${locationHelpHTML()}
-    <button class="btn primary" id="locGps">📍 Use GPS</button>
-    <h3>Or type your town or ZIP</h3>
-    <div class="inline"><input type="search" id="locQ" placeholder="e.g. Colorado City, TX" style="flex:1;min-width:0" autocomplete="off"><button class="btn sm" id="locGo">Search</button></div>
+    <h3>Pick your town</h3>
+    <div class="loc-form">
+      <input type="search" id="locQ" placeholder="Town or ZIP, e.g. Colorado City" autocomplete="off" value="${esc(last.town)}">
+      <div class="inline"><input type="text" id="locR" placeholder="State / province" autocomplete="off" value="${esc(last.region)}" style="flex:1;min-width:0"><input type="text" id="locC" placeholder="Country" autocomplete="off" value="${esc(last.country)}" style="flex:1;min-width:0"></div>
+      <button class="btn primary" id="locGo">🔎 Find my town</button>
+    </div>
     <div id="locRes"></div>
+    <p class="muted">The town you pick is remembered and used every time, even if your browser thinks you're somewhere else.</p>
+    <h3>Or use your phone's location</h3>
+    <button class="btn" id="locGps">📍 Use GPS</button>
+    <p class="muted">Works well outdoors with Precise Location on. Indoors or on Wi-Fi, browsers sometimes guess a city far away.</p>
     <h3>Or enter coordinates</h3>
     <div class="inline">Lat <input type="number" id="lat" step="0.01" value="${fmtNum(loc.lat, 3).replace(/,/g, '')}" style="width:100px"> Lon <input type="number" id="lon" step="0.01" value="${fmtNum(loc.lon, 3).replace(/,/g, '')}" style="width:100px"></div>
     <div class="inline" style="margin-top:8px"><button class="btn sm" id="setLoc">Save coordinates</button></div></div>`;
@@ -197,29 +254,33 @@ function openLocation() {
     if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { setLocation({ lat, lon, elev: 0, src: 'manual' }); toast('Location saved'); closeSheet(); }
   };
   const search = async () => {
-    const q = body.querySelector('#locQ').value.trim(); if (!q) return;
+    const town = body.querySelector('#locQ').value.trim(), region = body.querySelector('#locR').value.trim(), country = body.querySelector('#locC').value.trim();
+    if (!town) { body.querySelector('#locQ').focus(); return; }
+    store.set('locForm', { town, region, country });
     const res = body.querySelector('#locRes'); res.innerHTML = '<p class="muted">Searching…</p>';
+    const cc = countryCode(country);
+    const rh = region.toLowerCase();
     try {
-      const names = [q, q.replace(/,.*$/, '').trim()].filter((v, i, a) => v && a.indexOf(v) === i);
-      let list = [];
-      for (const n of names) {
-        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=' + encodeURIComponent(n));
-        const j = await r.json(); list = j.results || [];
-        if (list.length) break;
-      }
-      // "Town, ST" -> prefer matches in that state/region
-      const hint = (q.split(',')[1] || '').trim().toLowerCase();
-      if (hint) list.sort((a, b) => (+!regionMatch(a, hint)) - (+!regionMatch(b, hint)));
-      res.innerHTML = list.length ? list.slice(0, 6).map((p, i) => `<button class="btn loc-res" data-i="${i}">${esc(p.name)}${p.admin1 ? ', ' + esc(p.admin1) : ''}${p.country_code ? ' · ' + esc(p.country_code) : ''}</button>`).join('') : '<p>No match. Try the nearest bigger town.</p>';
+      const get = async (n, c) => {
+        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=20&language=en&format=json&name=' + encodeURIComponent(n) + (c ? '&countryCode=' + c : ''));
+        return (await r.json()).results || [];
+      };
+      const name = town.replace(/,.*$/, '').trim();
+      let list = await get(name, cc);
+      if (!list.length && cc) list = await get(name, null);
+      // Rank: region match first, then bigger places
+      const hint = rh || (town.split(',')[1] || '').trim().toLowerCase();
+      list.sort((a, b) => (hint ? (+!regionMatch(a, hint)) - (+!regionMatch(b, hint)) : 0) || (b.population || 0) - (a.population || 0));
+      res.innerHTML = list.length ? list.slice(0, 6).map((p, i) => `<button class="btn loc-res" data-i="${i}">${esc(p.name)}${p.admin1 ? ', ' + esc(p.admin1) : ''}${p.admin2 ? ` <span class="muted">(${esc(p.admin2)})</span>` : ''} · ${esc(p.country_code || p.country || '')}</button>`).join('') : '<p>No match. Check the spelling, try your ZIP, or the nearest bigger town.</p>';
       res.querySelectorAll('.loc-res').forEach((b) => b.onclick = () => {
         const p = list[+b.dataset.i];
-        setLocation({ lat: p.latitude, lon: p.longitude, elev: p.elevation || 0, src: 'search', name: `${p.name}${p.admin1 ? ', ' + p.admin1 : ''}` });
-        toast(`📍 ${p.name} saved`); closeSheet();
+        setLocation({ lat: p.latitude, lon: p.longitude, elev: p.elevation || 0, src: 'search', name: `${p.name}${p.admin1 ? ', ' + p.admin1 : ''}${p.country_code ? ', ' + p.country_code : ''}` });
+        toast(`📍 ${p.name} saved. The app will use it from now on.`, 3500); closeSheet();
       });
     } catch { res.innerHTML = '<p>Search needs an internet connection. Enter coordinates instead.</p>'; }
   };
   body.querySelector('#locGo').onclick = search;
-  body.querySelector('#locQ').onkeydown = (e) => { if (e.key === 'Enter') search(); };
+  ['#locQ', '#locR', '#locC'].forEach((id) => { body.querySelector(id).onkeydown = (e) => { if (e.key === 'Enter') search(); }; });
 }
 const US_STATES = { al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut', de: 'delaware', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho', il: 'illinois', in: 'indiana', ia: 'iowa', ks: 'kansas', ky: 'kentucky', la: 'louisiana', me: 'maine', md: 'maryland', ma: 'massachusetts', mi: 'michigan', mn: 'minnesota', ms: 'mississippi', mo: 'missouri', mt: 'montana', ne: 'nebraska', nv: 'nevada', nh: 'new hampshire', nj: 'new jersey', nm: 'new mexico', ny: 'new york', nc: 'north carolina', nd: 'north dakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania', ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah', vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'west virginia', wi: 'wisconsin', wy: 'wyoming' };
 function regionMatch(p, hint) {
@@ -489,7 +550,7 @@ function openCalibrate() {
   const body = $('#sheet .sheet-body');
   const src = { absolute: 'Compass (absolute orientation)', ios: 'iOS compass', relative: 'Gyro only, no compass', manual: 'Manual (drag to look)', none: 'Not started' }[attitude.source];
   body.innerHTML = `<div class="set"><div class="card-head"><div class="badge">🎯</div><div><h2>Align the sky</h2><div class="sub">Phone compasses can be off by 5–20°. A quick alignment makes everything line up.</div></div></div>
-    ${state.loc ? '' : '<div class="warnbox"><b>Set your location first.</b> The app only has a rough guess of where you are, so the sky will look rotated and no alignment can fix that. <button class="btn sm primary" id="calLoc">📍 Set location</button></div>'}
+    ${!locDoubtful() ? '' : '<div class="warnbox"><b>Check your location first.</b> The app only has a rough idea of where you are, so the sky will look rotated and no alignment can fix that. <button class="btn sm primary" id="calLoc">📍 Set location</button></div>'}
     <h3>1 · Pick something you can see</h3>
     <p class="muted">Center the <b>real</b> object in the yellow circle (ignore the label), hold still, then tap Lock.</p>
     <div class="cal-list">${cands.length ? cands.slice(0, 6).map((o) => `<button class="res" data-id="${o.id}"><span class="ic">${icon(o)}</span><span class="grow"><div class="nm">${esc(o.name)}</div><div class="ds">${fmtNum(o.alt, 0)}° up, ${compassWord(o.az)}</div></span><span class="up">Use</span></button>`).join('') : '<p>Nothing bright is up right now. Use the nudge buttons below, or point at a known landmark direction.</p>'}</div>
@@ -509,7 +570,7 @@ function openCalibrate() {
 }
 function startCalibration(o) {
   if (o.kind === 'sun') { toast('☀️ Please don’t aim at the Sun. Pick the Moon, a planet or a bright star.', 4000); return; }
-  if (!state.loc) toast('⚠️ Your location is only a rough guess, so the sky can\'t line up everywhere. Set it under 📍 first.', 5000);
+  if (locDoubtful()) toast('⚠️ Your location is only a rough guess, so the sky can\'t line up everywhere. Set it under 📍 first.', 5000);
   state.calibrating = o; $('#calib').classList.remove('hidden'); $('#calibTitle').textContent = `Align on ${o.name}`;
 }
 function lockCalibration() {
@@ -535,7 +596,7 @@ function openSettings() {
     <div class="toggle"><span>Sky darkness</span><select id="dark"><option value="city">City</option><option value="suburban">Suburbs</option><option value="dark">Dark countryside</option></select></div>
     <p>Used to decide what you can actually see with your eyes.</p>
     <h3>Location</h3>
-    <p>${state.loc ? `${state.loc.name ? esc(state.loc.name) + ' · ' : ''}${fmtNum(state.loc.lat, 3)}°, ${fmtNum(state.loc.lon, 3)}°` : '⚠️ Not set: using a rough guess, so the sky will be off.'}</p>
+    <p>${state.loc ? locLabel(state.loc) : '⚠️ Not set: using a rough guess, so the sky will be off.'}</p>
     <button class="btn sm" id="openLoc">📍 Change location</button>
     <h3>Camera field of view</h3>
     <input type="range" id="fov" min="40" max="110" step="1" value="${state.fovLong}"><p>Now ${state.fovLong}° (long side). If labels drift apart from real stars toward the screen edges, adjust this until they match. Most main phone cameras are 65–75°.</p>
@@ -774,6 +835,7 @@ function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.c
 
 function bindUI() {
   $('#locFix').onclick = () => openLocation();
+  $('#locOk').onclick = () => { if (state.loc) { state.loc.confirmed = true; store.set('loc', state.loc); } updateLocWarn(); };
   $('#startBtn').onclick = () => start(true);
   $('#startNoCam').onclick = () => start(false);
   $('#tourBtn').onclick = () => { start(false); setTimeout(() => tour.start(), 650); };
