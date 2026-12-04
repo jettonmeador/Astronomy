@@ -1,0 +1,7 @@
+# DevLearn 2027 take-home kit: keep it out of search engines and AI crawlers.
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+</IfModule>
+Options -Indexes
+DirectoryIndex index.html
+AddType video/mp4 .mp4

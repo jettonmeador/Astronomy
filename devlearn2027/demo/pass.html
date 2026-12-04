@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PASS: Fire Extinguisher Job Aid</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,system-ui,-apple-system,Arial,sans-serif;background:#FFF8F1;color:#1B1B1F;min-height:100vh}
+header{background:#B3261E;color:#fff;padding:18px 20px 16px}
+header h1{font-size:22px;font-weight:800;letter-spacing:.2px}
+header p{font-size:14px;opacity:.9;margin-top:4px}
+main{padding:18px}
+/* v1 */
+.intro{font-size:15px;line-height:1.5;color:#3A3A40;margin-bottom:14px}
+.card{background:#fff;border:1px solid #EBD9CC;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.card .ltr{display:inline-flex;width:34px;height:34px;border-radius:50%;background:#B3261E;color:#fff;font-weight:800;align-items:center;justify-content:center;font-size:18px;margin-right:10px;vertical-align:middle}
+.card h2{display:inline;font-size:18px;vertical-align:middle}
+.card p{font-size:14px;line-height:1.5;color:#3A3A40;margin-top:8px}
+.sec{font-size:17px;font-weight:800;margin:18px 0 8px}
+.chip{display:block;width:100%;text-align:left;font:inherit;font-size:15px;padding:12px 14px;margin-bottom:8px;border-radius:10px;border:1px solid #D8C3B4;background:#fff}
+/* v2+ */
+.bar{height:8px;background:#F0DCCD;border-radius:99px;overflow:hidden;margin-bottom:6px}
+.bar i{display:block;height:100%;background:#B3261E;border-radius:99px;transition:width .3s}
+.count{font-size:14px;font-weight:700;color:#7A4A2E;margin-bottom:18px}
+.big{font-size:84px;font-weight:900;color:#B3261E;line-height:1}
+.word{font-size:40px;font-weight:900;margin:6px 0 14px}
+.do{font-size:24px;line-height:1.35;font-weight:600}
+.tip{font-size:17px;line-height:1.45;color:#4A4A52;margin-top:16px;background:#fff;border-left:5px solid #E8A33D;padding:12px 14px;border-radius:8px}
+.nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:14px 18px 22px;background:#FFF8F1}
+.btn{flex:1;font:inherit;font-size:20px;font-weight:800;padding:18px;border-radius:16px;border:0;background:#B3261E;color:#fff}
+.btn.ghost{background:#fff;color:#B3261E;border:2px solid #B3261E}
+.q{font-size:24px;font-weight:700;line-height:1.3;margin-bottom:18px}
+.yn{display:flex;gap:12px}
+.yn .btn{font-size:22px}
+.stop{background:#B3261E;color:#fff;min-height:100vh;padding:40px 24px}
+.stop h2{font-size:40px;font-weight:900;margin-bottom:16px}
+.stop p{font-size:22px;line-height:1.4;margin-bottom:14px}
+.opt{display:block;width:100%;text-align:left;font:inherit;font-size:20px;font-weight:600;padding:16px;margin-bottom:10px;border-radius:14px;border:2px solid #D8C3B4;background:#fff;color:#1B1B1F}
+.opt.right{border-color:#1E7A46;background:#E8F6EE}
+.opt.wrong{border-color:#B3261E;background:#FBE9E7}
+.fb{font-size:18px;line-height:1.45;padding:14px;border-radius:12px;margin-top:6px}
+.fb.ok{background:#E8F6EE;color:#14532D}.fb.no{background:#FBE9E7;color:#7F1D1D}
+.check{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;padding:16px;background:#fff;border:2px solid #D8C3B4;border-radius:14px;margin-bottom:10px}
+.check .box{width:32px;height:32px;border-radius:8px;border:3px solid #B3261E;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900}
+.check.done{border-color:#1E7A46}.check.done .box{background:#1E7A46;border-color:#1E7A46}
+.check.done .box::after{content:"✓"}
+.hidden{display:none}
+</style></head><body>
+<div id="app"></div>
+<script>
+const V = +(new URLSearchParams(location.search).get('v') || 1);
+const STEPS = [
+ {l:'P', w:'Pull', d:'Pull the pin.', t:'Hold the extinguisher upright and twist the pin to break the seal.', long:'Pull the pin at the top of the extinguisher. This breaks the tamper seal and lets you squeeze the handle. Hold the extinguisher upright with the nozzle pointing away from you.'},
+ {l:'A', w:'Aim', d:'Aim low, at the base of the fire.', t:'Spraying the flames won’t put out the fuel underneath.', long:'Aim the nozzle or hose low, at the base of the fire. Aiming at the flames will not put out the fire, because the fuel is at the base.'},
+ {l:'S', w:'Squeeze', d:'Squeeze the handle slowly and evenly.', t:'Let go of the handle to stop the spray.', long:'Squeeze the handle slowly and evenly to release the extinguishing agent. Releasing the handle will stop the discharge.'},
+ {l:'S', w:'Sweep', d:'Sweep from side to side.', t:'Keep sweeping at the base until the fire is out. Watch in case it reignites.', long:'Sweep the nozzle from side to side at the base of the fire until it appears to be out. Watch the area, and if the fire reignites, repeat the process.'},
+];
+const QUIZ = [
+ {q:'Where should you aim the extinguisher?', o:['At the top of the flames','At the base of the fire','At the smoke'], a:1, ok:'Right. The fuel is at the base, so that’s where the fire starts and stops.', no:'Not quite. Spraying the flames or smoke misses the fuel at the base, so the fire keeps burning.'},
+ {q:'What should happen before anyone uses an extinguisher?', o:['Someone raises the alarm or calls for help','You finish reading the label','You open the windows'], a:0, ok:'Right. Help should already be on the way before you try to fight a fire.', no:'Not quite. Raise the alarm first, so help is coming even if the extinguisher doesn’t work.'},
+ {q:'The fire is spreading and smoke is filling the room. What now?', o:['Keep spraying until it’s empty','Get a second extinguisher','Leave, and close the door behind you'], a:2, ok:'Right. A spreading fire is not a job for an extinguisher. Get out, and close the door to slow it down.', no:'Not quite. Once a fire spreads, your only job is to get out. Close the door behind you to slow it down.'},
+];
+const app = document.getElementById('app');
+const H = (s) => { app.innerHTML = s; window.scrollTo(0,0); };
+window.goTo = (s) => render(s);
+let quizScore = 0;
+function header(sub){ return `<header><h1>🧯 PASS Job Aid</h1><p>${sub}</p></header>`; }
+function v1(){
+  H(`<header><h1>Fire Extinguisher Guide</h1><p>How to use a portable fire extinguisher</p></header><main>
+  <p class="intro">Portable fire extinguishers can save lives and property by putting out a small fire or containing it until the fire department arrives. To operate an extinguisher, remember the word PASS: Pull, Aim, Squeeze and Sweep. Read each step carefully.</p>
+  ${STEPS.map(s=>`<div class="card"><span class="ltr">${s.l}</span><h2>${s.w}</h2><p>${s.long}</p></div>`).join('')}
+  <p class="sec">Practice</p><p class="intro">Tap the steps in the correct order.</p>
+  ${['Sweep','Pull','Squeeze','Aim'].map(w=>`<button class="chip">${w}</button>`).join('')}
+  </main>`);
+}
+const total = () => (V>=3?1:0) + 4 + (V>=4?QUIZ.length+1:0);
+function prog(n){ return `<div class="bar"><i style="width:${Math.round(n/total()*100)}%"></i></div>`; }
+function render(s){
+  if (V===1) return v1();
+  if (s==='start' || s===undefined) return H(`${header('For new hires · 2 minutes')}<main><p class="word" style="margin-top:24px">If you see a small fire</p><p class="do">This guide walks you through using a fire extinguisher safely, one step at a time.</p></main><div class="nav"><button class="btn" id="go" onclick="goTo(${V>=3?"'check0'":"'step0'"})">Start</button></div>`);
+  if (s.startsWith('check')){ const i=+s.slice(5); const Q=['Is the fire small, about the size of a wastebasket or smaller?','Has someone raised the alarm or called for help?','Do you have a clear exit behind you?'];
+    return H(`${header('Safety check first')}<main>${prog(1)}<p class="count">Before you start · ${i+1} of 3</p><p class="q">${Q[i]}</p><div class="yn"><button class="btn ghost" id="no" onclick="goTo('stop')">No</button><button class="btn" id="yes" onclick="goTo('${i<2?'check'+(i+1):'step0'}')">Yes</button></div></main>`); }
+  if (s==='stop') return H(`<div class="stop"><h2>Leave now.</h2><p>Don’t fight this fire.</p><p>Get out, close doors behind you, pull the nearest alarm and call for help.</p><button class="btn ghost" style="margin-top:20px;width:100%" onclick="goTo('start')">Back to start</button></div>`);
+  if (s.startsWith('step')){ const i=+s.slice(4), st=STEPS[i], n=(V>=3?1:0)+i+1;
+    const next = i<3 ? `step${i+1}` : (V>=4?'quiz0':'done');
+    return H(`${header('PASS · one step at a time')}<main>${prog(n)}<p class="count">Step ${i+1} of 4</p><p class="big">${st.l}</p><p class="word">${st.w}</p><p class="do">${st.d}</p><p class="tip">${st.t}</p></main><div class="nav"><button class="btn ghost" id="back" onclick="goTo('${i?'step'+(i-1):'start'}')">Back</button><button class="btn" id="next" onclick="goTo('${next}')">Next</button></div>`); }
+  if (s.startsWith('quiz')){ const i=+s.slice(4), q=QUIZ[i]; if(!i) quizScore=0;
+    H(`${header('Quick check')}<main>${prog(5+i+1)}<p class="count">Question ${i+1} of 3</p><p class="q">${q.q}</p>${q.o.map((o,k)=>`<button class="opt" id="o${k}" onclick="pick(${i},${k})">${o}</button>`).join('')}<div id="fb"></div></main><div class="nav hidden" id="nv"><button class="btn" id="next" onclick="goTo('${i<2?'quiz'+(i+1):'find'}')">Next</button></div>`); return; }
+  if (s==='find') return H(`${header('Go find it now')}<main>${prog(total())}<p class="word" style="margin-top:8px">Go find it now</p><p class="do" style="margin-bottom:18px">Walk to the nearest extinguisher at your site.</p>${['I found the nearest extinguisher','The gauge needle is in the green','I noted where it is: ________'].map((c,k)=>`<div class="check" id="c${k}" onclick="this.classList.toggle('done')"><span class="box"></span>${c}</div>`).join('')}</main><div class="nav"><button class="btn" id="next" onclick="goTo('done')">Done</button></div>`);
+  if (s==='done') return H(`${header('Nice work')}<main><p class="word" style="margin-top:24px">You know PASS.</p><p class="do">Pull · Aim · Squeeze · Sweep</p>${V>=4?`<p class="tip">Quick check: ${quizScore} of 3 on the first try.</p>`:''}</main><div class="nav"><button class="btn" onclick="goTo('start')">Practice again</button></div>`);
+}
+window.pick = (i,k) => { const q=QUIZ[i]; const right = k===q.a; if (right && !document.querySelector('.opt.wrong')) quizScore++;
+  document.getElementById('o'+k).classList.add(right?'right':'wrong');
+  document.getElementById('fb').innerHTML = `<p class="fb ${right?'ok':'no'}">${right?q.ok:q.no}</p>`;
+  if (right) document.getElementById('nv').classList.remove('hidden'); };
+render('start');
+</script></body></html>
