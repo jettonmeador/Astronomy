@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#05070f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SkyLens" />
+  <meta name="description" content="Point your phone at the sky to see and identify planets, stars, constellations and satellites in augmented reality." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>SkyLens AR</title>
+  <script type="module" crossorigin src="./assets/index-CfM5_ZF5.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BkjhcFYC.css">
+</head>
+<body>
+  <div id="app" class="mode-3d">
+    <div id="skybg"></div>
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="gl"></canvas>
+    <canvas id="hud"></canvas>
+
+    <!-- top bar -->
+    <div id="topbar">
+      <button id="clockBtn" class="pill" aria-label="Time">
+        <span id="liveDot"></span><span id="clockTxt">--:--</span><span id="skyState" class="muted"></span>
+      </button>
+      <div id="heading" class="pill small"></div>
+      <button id="guideBtn" class="iconbtn" aria-label="Sky Guide: tonight, events and progress">🌙</button>
+      <button id="searchBtn" class="iconbtn" aria-label="Find an object">🔍</button>
+      <button id="settingsBtn" class="iconbtn" aria-label="Settings">⚙️</button>
+    </div>
+
+    <!-- guidance banner -->
+    <div id="guide" class="banner hidden">
+      <div id="guideIcon">🧭</div>
+      <div class="grow"><div id="guideName"></div><div id="guideHint" class="muted"></div></div>
+      <button id="guideInfo" class="iconbtn sm" aria-label="Info">ⓘ</button>
+      <button id="guideClose" class="iconbtn sm" aria-label="Stop guiding">✕</button>
+    </div>
+
+    <!-- calibration banner -->
+    <div id="calib" class="banner hidden">
+      <div class="grow"><div id="calibTitle">Align compass</div><div id="calibHint" class="muted"></div></div>
+      <button id="calibLock" class="btn primary sm">Lock</button>
+      <button id="calibCancel" class="iconbtn sm" aria-label="Cancel">✕</button>
+    </div>
+
+    <!-- location warning: shown while the app only has a rough guess of where you are -->
+    <div id="locWarn" class="banner hidden">
+      <div style="font-size:24px">📍</div>
+      <div class="grow"><div class="lw-t">Location unknown</div><div class="muted lw-s">The sky will be misplaced until the app knows where you are.</div></div>
+      <button id="locFix" class="btn primary sm">Fix</button>
+      <button id="locOk" class="iconbtn sm hidden" aria-label="This is right">✓</button>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+    <button id="peek" class="hidden"></button>
+    <div id="headsup" class="banner hidden"><div class="hu-ic">🛰️</div><div class="grow"><div id="huName"></div><div id="huHint" class="muted"></div></div><button id="huFind" class="btn primary sm">Find it</button><button id="huClose" class="iconbtn sm" aria-label="Dismiss">✕</button></div>
+    <div id="badgePop" class="hidden"><div class="bp-card"><button class="iconbtn sm bp-x" aria-label="Close">✕</button><div class="bp-rays"></div><div class="bp-i"></div><div class="bp-k">Badge earned!</div><div class="bp-n"></div><div class="bp-d"></div></div></div>
+
+    <!-- bottom controls -->
+    <div id="bottombar">
+      <button id="showsBtn" class="roundbtn" aria-label="Observatory shows"><span>🎬</span><small>Shows</small></button>
+      <button id="camBtn" class="roundbtn on" aria-pressed="true" aria-label="Camera on or off"><span class="cam-ic">📷</span><small>Camera</small><em class="state">ON</em></button>
+      <button id="modeBtn" class="roundbtn" aria-label="Sky map style: off, lite or 3D"><span class="mode-val">3D</span><small>Sky Map</small></button>
+      <button id="calibBtn" class="roundbtn" aria-label="Align compass"><span>🎯</span><small>Align</small></button>
+      <button id="shutterBtn" class="shutter" aria-label="Take photo"><span></span></button>
+    </div>
+
+    <!-- sheets -->
+    <div id="backdrop" class="hidden"></div>
+    <div id="sheet" class="sheet hidden"><div class="sheet-head"><div class="grab"></div><button class="sheet-close" aria-label="Close">✕</button></div><div class="sheet-body"></div></div>
+    <div id="event" class="hidden" role="dialog" aria-modal="true">
+      <div class="ev-scroll"></div>
+      <button class="ev-close" aria-label="Close and go back to the sky">✕</button>
+    </div>
+
+    <div id="photoView" class="hidden">
+      <img id="photoImg" alt="Annotated sky photo" />
+      <div class="photo-actions">
+        <button id="photoShare" class="btn primary">Share</button>
+        <a id="photoSave" class="btn" download="skylens.jpg">Save</a>
+        <button id="photoClose" class="btn">Close</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+
+    <!-- onboarding -->
+    <div id="intro">
+      <canvas id="splashGl" aria-hidden="true"></canvas>
+      <div class="intro-top">
+        <h1>SkyLens <span>AR</span></h1>
+        <p class="tag">Point your phone at the sky. See what’s up there, day or night.</p>
+      </div>
+      <div id="splashCap" class="splash-cap"></div>
+      <div class="intro-card">
+        <div class="ticker" aria-live="off">
+          <div>🪐 Planets, stars and live satellites</div>
+          <div>🎬 Narrated shows for all 88 constellations</div>
+          <div>👆 Tap anything to learn what it is</div>
+          <div>🔍 Search and follow the arrow to find it</div>
+          <div>📸 Snap a photo with everything labeled</div>
+        </div>
+        <button id="startBtn" class="btn primary big">Start sky view</button>
+        <div class="intro-row"><button id="tourBtn" class="btn ghost">✨ Take the tour</button><button id="startNoCam" class="btn ghost">🗺️ Explore without camera</button></div>
+        <p class="fine">Uses your camera, location and motion sensors. Nothing leaves your phone.</p>
+        <div id="loadMsg" class="fine"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
